@@ -3,6 +3,8 @@
 <p align="center"><strong>Decide whether a user, or a token acting for them, may do an action in a scope: roles apply down the scope chain and tokens only narrow.</strong></p>
 
 <p align="center">
+  <a href="https://pypi.org/project/scoped-authz/"><img alt="PyPI" src="https://img.shields.io/pypi/v/scoped-authz?style=flat-square"></a>
+  <a href="https://pypi.org/project/scoped-authz/"><img alt="Python versions" src="https://img.shields.io/pypi/pyversions/scoped-authz?style=flat-square"></a>
   <a href="https://cardona-oss.gitlab.io/scoped-authz/"><img alt="Docs" src="https://img.shields.io/badge/docs-cardona--oss.gitlab.io%2Fscoped--authz-blue?style=flat-square"></a>
   <a href="https://gitlab.com/cardona-oss/scoped-authz/-/pipelines"><img alt="Pipeline" src="https://img.shields.io/gitlab/pipeline-status/cardona-oss%2Fscoped-authz?branch=main&style=flat-square"></a>
   <a href="https://gitlab.com/cardona-oss/scoped-authz/-/blob/main/LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-blue?style=flat-square"></a>
@@ -132,6 +134,7 @@ a diff. Use it when the roles are fixed and you want no extra service.
 
 - Documentation: <https://cardona-oss.gitlab.io/scoped-authz/>
 - Repository: <https://gitlab.com/cardona-oss/scoped-authz>
+- PyPI: <https://pypi.org/project/scoped-authz/>
 - Changelog: [CHANGELOG.md](https://gitlab.com/cardona-oss/scoped-authz/-/blob/main/CHANGELOG.md)
 
 ## Contributing
