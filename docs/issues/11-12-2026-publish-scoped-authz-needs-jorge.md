@@ -1,11 +1,12 @@
 ---
 title: Publish scoped-authz: GitLab repo, PyPI name, trusted publisher, mirror
-status: open
+status: done
 area: ci
 owner: null
 filed: 2026-12-11
 scope: S
 verify: probe
+fixed_in: 138cce9
 ---
 
 Only Jorge decides when to reserve the PyPI name `scoped-authz` (free on 2026-12-11).
