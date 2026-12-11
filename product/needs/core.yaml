@@ -1,0 +1,49 @@
+who: developer building a product with roles, scopes and API tokens in Python
+
+needs:
+
+  - id: SA-1
+    text: >
+      When the developer asks whether a principal may use a capability in a scope, they can rely
+      on deny by default: no membership, or an unknown role, never allows.
+    sources:
+      - {kind: secondary, date: 2026-12-11, locator: "ACCESS-CONTROL-STANDARD.md#rules"}
+    proofs:
+      - "test:tests/test_policy.py::test_deny_by_default"
+
+  - id: SA-2
+    text: >
+      When a user holds a role on an org, they can use its capabilities on every project,
+      environment and resource below it, and roles held on the chain add up.
+    sources:
+      - {kind: secondary, date: 2026-12-11, locator: "ACCESS-CONTROL-STANDARD.md#library"}
+    proofs:
+      - "test:tests/test_examples.py::test_paas_role_at_ancestor_applies_below"
+      - "test:tests/test_examples.py::test_paas_role_held_lower_down"
+
+  - id: SA-3
+    text: >
+      When a token is pinned with grants, it can only narrow what its owner's roles allow, and an
+      empty grant set allows nothing.
+    sources:
+      - {kind: secondary, date: 2026-12-11, locator: "ACCESS-CONTROL-STANDARD.md#rules"}
+    proofs:
+      - "test:tests/test_examples.py::test_paas_token_only_narrows"
+      - "test:tests/test_examples.py::test_paas_pinned_to_nothing_is_deny_all"
+
+  - id: SA-4
+    text: >
+      When access is denied, the developer can tell a scope the principal has no part in from a
+      missing capability, so the adapter can return 404 or 403.
+    sources:
+      - {kind: secondary, date: 2026-12-11, locator: "OSS-HANDOVER-2026-12-11.md"}
+    proofs:
+      - "test:tests/test_examples.py::test_crm"
+
+  - id: SA-5
+    text: >
+      When the developer copies the README quickstart, they can run it and get the output the README shows.
+    sources:
+      - {kind: secondary, date: 2026-12-11, locator: "README.md"}
+    proofs:
+      - "test:tests/test_readme.py::test_quickstart_output"

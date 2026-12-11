@@ -1,0 +1,23 @@
+from enum import StrEnum
+
+from scoped_authz import Decision, Membership, Policy, Principal, Scope
+
+
+class Role(StrEnum):
+    OWNER = "owner"
+
+
+class Cap(StrEnum):
+    READ = "read"
+
+
+POLICY = Policy({Role.OWNER: frozenset(Cap)})
+SCOPE = Scope("org", "o1")
+
+
+def test_deny_by_default() -> None:
+    nobody = Principal("u1", frozenset(), grants=None)
+    assert POLICY.decide(nobody, Cap.READ, SCOPE) is Decision.OUT_OF_SCOPE
+    unknown = Principal("u1", frozenset({Membership("u1", SCOPE, "intern")}), grants=None)
+    assert POLICY.decide(unknown, Cap.READ, SCOPE) is Decision.MISSING_CAPABILITY
+    assert not POLICY.allowed(unknown, Cap.READ, SCOPE)

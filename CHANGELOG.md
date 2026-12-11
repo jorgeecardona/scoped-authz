@@ -1,0 +1,15 @@
+# Changelog
+
+All notable changes to this project are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+### Added
+
+- `Policy.allowed` and `Policy.decide`: check a capability in a scope. Deny by default.
+- `Scope` with a parent chain. A role held on a scope applies to every scope below it.
+- `Grant`: a token pin that can only narrow what the roles allow.
+- `Decision`: `ALLOWED`, `OUT_OF_SCOPE` or `MISSING_CAPABILITY`.

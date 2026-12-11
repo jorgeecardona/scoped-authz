@@ -1,0 +1,16 @@
+# Changes here will be overwritten by Copier; NEVER EDIT MANUALLY
+_commit: v0.2.0-10-g51dc770
+_src_path: _starter
+author_email: jorgeecardona@gmail.com
+author_name: Jorge Cardona
+description: Framework-neutral access control with scope hierarchy, roles, capabilities
+    and token grants that only narrow
+dist_name: scoped-authz
+gitlab_group: cardona-oss
+has_examples: false
+has_rust: false
+import_package: scoped_authz
+license_year: 2026
+project_slug: scoped-authz
+python_floor: '3.12'
+test_dir: tests
