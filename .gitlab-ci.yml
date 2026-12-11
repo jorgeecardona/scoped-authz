@@ -57,7 +57,9 @@ ci:
     # version is new. Elsewhere (MRs/branches): checks only.
     - export PATH="$HOME/.proto/bin:$HOME/.proto/shims:$PATH"
     - |
-      if [ "$CI_COMMIT_BRANCH" = "$CI_DEFAULT_BRANCH" ]; then
+      # Publishing is off until Jorge sets the CI variable PUBLISH_TO_PYPI=true (see
+      # docs/issues/11-12-2026-publish-scoped-authz-needs-jorge.md). Then remove this guard.
+      if [ "$CI_COMMIT_BRANCH" = "$CI_DEFAULT_BRANCH" ] && [ "$PUBLISH_TO_PYPI" = "true" ]; then
         moon run :release -c 1
       else
         moon run :ci -c 1

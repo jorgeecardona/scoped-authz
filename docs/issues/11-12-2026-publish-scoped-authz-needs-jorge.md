@@ -12,7 +12,8 @@ Only Jorge decides when to reserve the PyPI name `scoped-authz` (free on 2026-12
 
 ## Done
 
-- GitLab repo `cardona-oss/scoped-authz` exists and `main` is pushed.
+- GitLab repo `cardona-oss/scoped-authz` exists (private, created 2026-12-11) and `main` is pushed. Make it public when Jorge says.
+- CI variable `PUBLISH_TO_PYPI=true` is set, so `main` runs `:release`. Until then `main` runs `:ci` only; the `:release` job failed with HTTP 422 on the first push because no trusted publisher exists.
 - PyPI trusted publisher is set. Then add the PyPI and Python versions badges to the README.
 - `mkdocs-llmstxt` is in the `docs` extra and `mkdocs.yml` has the `llmstxt` block (copy musil's).
 - `sh scripts/mirror-to-github.sh scoped-authz` has run.
