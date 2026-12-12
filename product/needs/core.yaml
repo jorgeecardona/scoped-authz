@@ -80,3 +80,40 @@ needs:
     proofs:
       - "test:tests/test_integration.py::test_roles_come_from_the_database"
       - "test:tests/test_integration.py::test_a_pinned_token_only_narrows"
+  - id: SA-9
+    text: >
+      When the customers of the developer's product edit roles, a changed role takes effect on the next
+      check, with the same scope chain, union of roles and denial reasons, and the README says before
+      install which case the library fits.
+    sources:
+      - kind: assumption
+        who: Claude, from Jorge's note to self 2026-12-12
+        date: '2026-12-12'
+
+  - id: SA-10
+    text: >
+      When the developer must show different fields of one record to different roles, they can decide
+      per capability whether a field is shown or hidden, apart from the check that allows the action.
+    sources:
+      - kind: assumption
+        who: Claude, from Jorge's note to self 2026-12-12
+        date: '2026-12-12'
+
+  - id: SA-11
+    text: >
+      When one product serves several tenants, a membership on a scope in one tenant never matches a
+      scope with the same id in another tenant: the check returns OUT_OF_SCOPE.
+    sources:
+      - kind: assumption
+        who: Claude, from Jorge's note to self 2026-12-12
+        date: '2026-12-12'
+
+  - id: SA-12
+    text: >
+      When a role may see a field only in reduced form, such as a date cut to its month, the developer
+      can express it as a capability of its own, with no payload in the core model.
+    sources:
+      - kind: assumption
+        who: Claude, from Jorge's note to self 2026-12-12
+        date: '2026-12-12'
+
