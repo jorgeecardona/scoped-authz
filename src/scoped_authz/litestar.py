@@ -54,6 +54,7 @@ __all__ = [
     "role_route_cases",
     "route_declarations",
     "signed_in",
+    "websocket_handlers",
 ]
 
 REQUIRE_KEY = "scoped_authz_require"
@@ -63,6 +64,7 @@ SIGNED_IN_KEY = "scoped_authz_signed_in"
 STATE_KEY = "scoped_authz"
 MUTATING = frozenset({"POST", "PUT", "PATCH", "DELETE"})
 _READS = frozenset({"GET"})
+WEBSOCKET = "WS"
 _SKIP_METHODS = frozenset({"OPTIONS", "HEAD"})
 
 
@@ -191,6 +193,19 @@ def http_handlers(app: Litestar) -> Iterator[tuple[str, str, BaseRouteHandler]]:
             yield method, route.path, entry[0] if isinstance(entry, tuple) else entry
 
 
+def websocket_handlers(app: Litestar) -> Iterator[tuple[str, str, BaseRouteHandler]]:
+    """Yield ``("WS", path template, handler)`` for every WebSocket route."""
+    for route in app.routes:
+        handler = getattr(route, "route_handler", None)
+        if handler is not None and not hasattr(route, "route_handler_map"):
+            yield WEBSOCKET, route.path, handler
+
+
+def _all_handlers(app: Litestar) -> Iterator[tuple[str, str, BaseRouteHandler]]:
+    yield from http_handlers(app)
+    yield from websocket_handlers(app)
+
+
 def _opts(handler: BaseRouteHandler) -> dict[str, Any]:
     # Litestar merges app, router and controller ``opt`` into ``handler.opt`` when it builds the app.
     return handler.opt
@@ -314,22 +329,23 @@ class Authz[R: StrEnum, C: StrEnum]:
     ) -> list[str]:
         """Return every way ``app`` breaks the rules, as readable lines. Empty means sound.
 
-        A mutating route needs exactly one of: ``require``, ``signed_in``, ``exempt``, or an
-        authority that ``has_other_authority`` recognizes (for example an operator gate). A
-        declared capability must be held by at least one role. The guard must be installed on the
-        app.
+        A mutating route, and every WebSocket route, needs exactly one of: ``require``,
+        ``signed_in``, ``exempt``, or an authority that ``has_other_authority`` recognizes (for
+        example an operator gate). A declared capability must be held by at least one role. The
+        guard must be installed on the app.
 
         A route marked ``pending`` is open. More than ``max_pending`` of them is a problem, and
         the lines list every one. Pin ``max_pending`` to today's count: it can only go down.
 
-        By default only POST, PUT, PATCH and DELETE need a declaration. With ``check_reads=True`` a
-        GET needs one too, except the routes Litestar adds itself (OpenAPI docs, static files).
+        By default only POST, PUT, PATCH, DELETE and WebSocket routes need a declaration. With
+        ``check_reads=True`` a GET needs one too, except the routes Litestar adds itself (OpenAPI
+        docs, static files).
         """
-        needs_authority = MUTATING | _READS if check_reads else MUTATING
+        needs_authority = (MUTATING | _READS if check_reads else MUTATING) | {WEBSOCKET}
         problems: list[str] = []
         open_routes: list[str] = []
         known = self.policy.capabilities
-        for method, path, handler in http_handlers(app):
+        for method, path, handler in _all_handlers(app):
             opts = _opts(handler)
             requirement = opts.get(REQUIRE_KEY)
             homes = [
@@ -350,7 +366,9 @@ class Authz[R: StrEnum, C: StrEnum]:
             if opts.get(PENDING_KEY) is not None:
                 open_routes.append(f"{method} {path}")
             if method in needs_authority and not homes and not _from_litestar(handler):
-                kind = "mutating route" if method in MUTATING else "read route"
+                kind = {"WS": "websocket route"}.get(method) or (
+                    "mutating route" if method in MUTATING else "read route"
+                )
                 problems.append(
                     f"{method} {path}: {kind} with no authority: declare "
                     "`**require(...)`, `**signed_in()` or `**exempt(reason)` on its decorator"
@@ -420,10 +438,11 @@ def route_declarations(app: Litestar) -> list[RouteDeclaration]:
 
     Use it in a product test, for example to count the ``pending`` routes, so the test never reads
     ``handler.opt``. A route that has none of the declarations is ``none``. The routes that
-    Litestar adds for its OpenAPI docs are listed too, as ``none``.
+    Litestar adds for its OpenAPI docs are listed too, as ``none``. A WebSocket route has the
+    method ``WS``.
     """
     rows: list[RouteDeclaration] = []
-    for method, path, handler in http_handlers(app):
+    for method, path, handler in _all_handlers(app):
         opts = _opts(handler)
         requirement = opts.get(REQUIRE_KEY)
         exempted = opts.get(EXEMPT_KEY)

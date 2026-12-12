@@ -278,4 +278,6 @@ authz.assert_routes(app, max_pending=4)
   session.
 - A handler that must check inside its body (the scope is in the request body) calls
   `authz.raise_for(policy.decide(...))`. It answers the same status as the guard.
-- WebSocket routes are not checked.
+- A WebSocket route is guarded and checked like a POST: it needs `require`, `signed_in`, `exempt` or
+  `pending`, and `route_declarations` lists it with the method `WS`. The guard refuses the
+  handshake. `role_route_cases` leaves WebSocket routes out.

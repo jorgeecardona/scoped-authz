@@ -194,3 +194,15 @@ needs:
     proofs:
       - "test:tests/test_litestar_reads.py::test_check_reads_refuses_a_get_with_no_declaration"
       - "test:tests/test_litestar_reads.py::test_a_get_with_no_declaration_passes_by_default"
+
+  - id: SA-19
+    text: >
+      When the developer adds a WebSocket route, the boot check stops the app if it declares no
+      authority, as it does for a POST.
+    sources:
+      - kind: secondary
+        date: 2026-12-12
+        locator: "docs/litestar.md, rules: 'WebSocket routes are not checked' (open item)"
+    proofs:
+      - "test:tests/test_litestar_websocket.py::test_the_boot_check_refuses_a_websocket_with_no_declaration"
+      - "test:tests/test_litestar_websocket.py::test_a_websocket_with_a_declaration_is_enforced"
