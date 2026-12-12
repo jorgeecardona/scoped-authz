@@ -6,6 +6,7 @@ from typing import Any
 import pytest
 from litestar import Controller, Litestar, Request, delete, get, post
 from litestar.connection import ASGIConnection
+from litestar.di import NamedDependency, Provide
 from litestar.exceptions import ImproperlyConfiguredException, NotFoundException
 from litestar.params import FromPath
 from litestar.testing import TestClient
@@ -249,3 +250,47 @@ def test_every_case_is_enforced_by_http() -> None:
 def test_http_handlers_skip_head_and_options() -> None:
     methods = {method for method, _path, _handler in http_handlers(make_app(AUTHZ))}
     assert methods <= {"GET", "POST", "DELETE", "PUT", "PATCH"}
+
+
+# ---- an operator gate, the way paas declares it -----------------------------------------------
+async def operator_user() -> str:
+    return "operator"
+
+
+@post("/v1/admin/restart", dependencies={"operator_user": Provide(operator_user)})
+async def restart(operator_user: NamedDependency[str]) -> str:
+    return operator_user
+
+
+@post("/v1/admin/forgot", dependencies={"operator_user": Provide(operator_user)})
+async def forgot() -> None:
+    return None
+
+
+def names_operator_gate(handler: Any) -> bool:
+    """The paas rule: a handler is gated when its signature names ``operator_user``."""
+    return "operator_user" in handler.parsed_fn_signature.parameters
+
+
+def test_an_operator_gate_in_the_signature_counts_as_another_authority() -> None:
+    app = make_app(AUTHZ, restart, forgot)
+    problems = AUTHZ.route_problems(app, has_other_authority=names_operator_gate)
+    assert len(problems) == 1
+    assert problems[0].startswith("POST /v1/admin/forgot: mutating route with no authority")
+    # without the predicate, both routes are refused
+    assert len(AUTHZ.route_problems(app)) == 2
+
+
+def test_an_operator_route_that_also_declares_a_capability_is_refused() -> None:
+    @post(
+        "/v1/admin/both",
+        dependencies={"operator_user": Provide(operator_user)},
+        **require(Cap.READ),
+    )
+    async def both_authorities(operator_user: NamedDependency[str]) -> str:
+        return operator_user
+
+    problems = AUTHZ.route_problems(
+        make_app(AUTHZ, both_authorities), has_other_authority=names_operator_gate
+    )
+    assert any("more than one of require, other authority" in line for line in problems)

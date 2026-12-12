@@ -114,8 +114,18 @@ when the scope does not exist for the caller.
 - Call `authz.assert_routes(app)` right after `Litestar(...)`. A mutating route (POST, PUT,
   PATCH, DELETE) with neither `require` nor `exempt` stops the boot. So does a capability that no
   role holds, and a missing guard.
-- A route with another authority, such as an operator gate, passes
-  `has_other_authority=lambda handler: ...` to `assert_routes`.
+- A route with another authority, such as an operator gate, passes a predicate to
+  `assert_routes`. paas does it this way: a handler is gated when its signature names the
+  operator dependency.
+
+  ```python
+  authz.assert_routes(
+      app,
+      has_other_authority=lambda h: "operator_user" in h.parsed_fn_signature.parameters,
+  )
+  ```
+
+  A route that has an operator gate and also `require(...)` is refused: pick one.
 - The guard runs before dependencies. `principal` and `scope` open their own short database
   session.
 - A handler that must check inside its body (the scope is in the request body) calls
