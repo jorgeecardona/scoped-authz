@@ -1,0 +1,272 @@
+"""Litestar adapter: declare a capability on a route and enforce it in one app-level guard.
+
+Install with ``pip install "scoped-authz[litestar]"``. The core has no Litestar types; this module
+is the only place that imports Litestar.
+
+A route says what it needs on its decorator::
+
+    @delete("/{project_id:uuid}", status_code=204, **require(Cap.DELETE_PROJECT))
+
+``Authz.guard`` (``Litestar(guards=[authz.guard])``) reads that declaration before the handler,
+the query string or any dependency is looked at. ``Authz.assert_routes`` refuses a route set
+where a mutating route declares nothing.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Awaitable, Callable, Iterator
+from dataclasses import dataclass
+from enum import StrEnum
+from typing import TYPE_CHECKING, Any, Literal, cast
+
+from litestar.exceptions import (
+    ImproperlyConfiguredException,
+    NotAuthorizedException,
+    NotFoundException,
+    PermissionDeniedException,
+)
+
+from scoped_authz.core import Decision, Policy, Principal, Scope
+
+if TYPE_CHECKING:
+    from litestar import Litestar
+    from litestar.connection import ASGIConnection
+    from litestar.handlers import BaseRouteHandler
+
+__all__ = [
+    "AuthContext",
+    "Authz",
+    "Exempt",
+    "Requirement",
+    "RouteCase",
+    "exempt",
+    "get_auth",
+    "http_handlers",
+    "require",
+    "role_route_cases",
+]
+
+REQUIRE_KEY = "scoped_authz_require"
+EXEMPT_KEY = "scoped_authz_exempt"
+STATE_KEY = "scoped_authz"
+MUTATING = frozenset({"POST", "PUT", "PATCH", "DELETE"})
+_SKIP_METHODS = frozenset({"OPTIONS", "HEAD"})
+
+
+@dataclass(frozen=True, slots=True)
+class Requirement:
+    """The capability a route needs."""
+
+    capability: StrEnum
+
+
+@dataclass(frozen=True, slots=True)
+class Exempt:
+    """A route with its own authority (a login, a webhook signature), and why."""
+
+    reason: str
+
+
+def require(capability: StrEnum) -> dict[str, Any]:
+    """Return decorator keywords that declare ``capability`` on a route.
+
+    Spread them into the decorator: ``@get("/x", **require(Cap.READ))``. On a ``Controller``
+    class, write ``opt = require(Cap.READ)`` instead. The return type is ``dict[str, Any]`` so
+    that strict pyright accepts the spread into Litestar's typed decorator arguments.
+    """
+    return {REQUIRE_KEY: Requirement(capability)}
+
+
+def exempt(reason: str) -> dict[str, Any]:
+    """Return decorator keywords that mark a route as having its own authority.
+
+    Raises:
+        ValueError: If ``reason`` is empty. A reviewer must see why the route is not guarded.
+    """
+    if not reason.strip():
+        raise ValueError("exempt() needs a reason")
+    return {EXEMPT_KEY: Exempt(reason)}
+
+
+@dataclass(frozen=True, slots=True)
+class AuthContext:
+    """What the guard decided for this request."""
+
+    principal: Principal
+    scope: Scope
+    capability: StrEnum
+
+
+def get_auth(connection: ASGIConnection[Any, Any, Any, Any]) -> AuthContext:
+    """Return the ``AuthContext`` the guard stored for this request.
+
+    Raises:
+        ImproperlyConfiguredException: If the guard did not check this route.
+    """
+    state: dict[str, Any] = connection.scope.get("state") or {}  # pyright: ignore[reportUnknownMemberType]
+    context = state.get(STATE_KEY)
+    if not isinstance(context, AuthContext):
+        raise ImproperlyConfiguredException(
+            "no AuthContext on this request: declare require(...) on the route and install "
+            "authz.guard"
+        )
+    return context
+
+
+def http_handlers(app: Litestar) -> Iterator[tuple[str, str, BaseRouteHandler]]:
+    """Yield ``(method, path template, handler)`` for every HTTP route.
+
+    OPTIONS, HEAD and WebSocket routes are skipped.
+    """
+    for route in app.routes:
+        handler_map = getattr(route, "route_handler_map", None)
+        if handler_map is None:
+            continue
+        for method, entry in handler_map.items():
+            if method in _SKIP_METHODS:
+                continue
+            yield method, route.path, entry[0] if isinstance(entry, tuple) else entry
+
+
+def _opts(handler: BaseRouteHandler) -> dict[str, Any]:
+    # Litestar merges app, router and controller ``opt`` into ``handler.opt`` when it builds the app.
+    return handler.opt
+
+
+def _no_other_authority(_handler: BaseRouteHandler) -> bool:
+    return False
+
+
+@dataclass(frozen=True, slots=True)
+class Authz[R: StrEnum, C: StrEnum]:
+    """Wires a ``Policy`` to Litestar: the guard, the boot check and the Decision-to-HTTP mapping.
+
+    Args:
+        policy: The role to capability map.
+        principal: Returns the caller as a ``Principal``, or ``None`` when nobody is signed in
+            (the guard answers 401). It may raise its own HTTP exception. It opens its own short
+            database session: guards run before dependencies.
+        scope: Returns the ``Scope`` (with its ``parent`` chain) the request acts on. It raises
+            ``NotFoundException`` itself when the scope does not exist for the caller.
+        out_of_scope_status: The status for ``Decision.OUT_OF_SCOPE``: 404 hides that the scope
+            exists, 403 does not.
+    """
+
+    policy: Policy[R, C]
+    principal: Callable[[ASGIConnection[Any, Any, Any, Any]], Awaitable[Principal | None]]
+    scope: Callable[[ASGIConnection[Any, Any, Any, Any]], Awaitable[Scope]]
+    out_of_scope_status: Literal[403, 404] = 404
+
+    async def guard(
+        self, connection: ASGIConnection[Any, Any, Any, Any], handler: BaseRouteHandler
+    ) -> None:
+        """Enforce the capability a route declared. Returns at once for any other route."""
+        requirement = _opts(handler).get(REQUIRE_KEY)
+        if not isinstance(requirement, Requirement):
+            return
+        principal = await self.principal(connection)
+        if principal is None:
+            raise NotAuthorizedException
+        scope = await self.scope(connection)
+        capability = cast("C", requirement.capability)
+        self.raise_for(self.policy.decide(principal, capability, scope))
+        state: dict[str, Any] = connection.scope.setdefault("state", {})  # pyright: ignore[reportUnknownMemberType]
+        state[STATE_KEY] = AuthContext(principal, scope, capability)
+
+    def raise_for(self, decision: Decision) -> None:
+        """Raise the HTTP exception for ``decision``. Does nothing for ``ALLOWED``.
+
+        A handler that checks inside its body (the scope is in the request body) calls this, so
+        it answers the same status as the guard.
+        """
+        if decision is Decision.ALLOWED:
+            return
+        if decision is Decision.OUT_OF_SCOPE and self.out_of_scope_status == 404:  # noqa: PLR2004
+            raise NotFoundException
+        raise PermissionDeniedException
+
+    def route_problems(
+        self,
+        app: Litestar,
+        *,
+        has_other_authority: Callable[[BaseRouteHandler], bool] = _no_other_authority,
+    ) -> list[str]:
+        """Return every way ``app`` breaks the rules, as readable lines. Empty means sound.
+
+        A mutating route needs exactly one of: ``require``, ``exempt``, or an authority that
+        ``has_other_authority`` recognizes (for example an operator gate). A declared capability
+        must be held by at least one role. The guard must be installed on the app.
+        """
+        problems: list[str] = []
+        known = self.policy.capabilities
+        for method, path, handler in http_handlers(app):
+            opts = _opts(handler)
+            requirement = opts.get(REQUIRE_KEY)
+            homes = [
+                name
+                for name, here in (
+                    ("require", requirement is not None),
+                    ("exempt", opts.get(EXEMPT_KEY) is not None),
+                    ("other authority", has_other_authority(handler)),
+                )
+                if here
+            ]
+            if isinstance(requirement, Requirement) and requirement.capability not in known:
+                problems.append(
+                    f"{method} {path}: capability {requirement.capability!r} is held by no role"
+                )
+            if method in MUTATING and not homes:
+                problems.append(
+                    f"{method} {path}: mutating route with no authority: declare "
+                    "`**require(...)` or `**exempt(reason)` on its decorator"
+                )
+            elif len(homes) > 1:
+                problems.append(f"{method} {path}: declares more than one of {', '.join(homes)}")
+        guards: list[Any] = list(app.guards)  # pyright: ignore[reportUnknownArgumentType,reportUnknownMemberType]
+        if self.guard not in guards:
+            problems.append("authz.guard is not an app-level guard: no capability is enforced")
+        return problems
+
+    def assert_routes(
+        self,
+        app: Litestar,
+        *,
+        has_other_authority: Callable[[BaseRouteHandler], bool] = _no_other_authority,
+    ) -> None:
+        """Raise ``RuntimeError`` listing every problem ``route_problems`` finds.
+
+        Call it right after ``Litestar(...)``. ``app.routes`` is empty in ``on_app_init``, and
+        ``on_startup`` does not run for an app built without a lifespan.
+        """
+        problems = self.route_problems(app, has_other_authority=has_other_authority)
+        if problems:
+            raise RuntimeError("route authorization is fail-open:\n  " + "\n  ".join(problems))
+
+
+@dataclass(frozen=True, slots=True)
+class RouteCase:
+    """One route and the roles that may use it: a row of the role-by-route table."""
+
+    method: str
+    path: str
+    capability: str
+    allowed_roles: frozenset[str]
+
+
+def role_route_cases(app: Litestar, policy: Policy[Any, Any]) -> list[RouteCase]:
+    """Return one ``RouteCase`` per route that declares a capability, sorted by path and method.
+
+    It makes no HTTP call. Parametrize a test over the cases: sign in as each role and assert
+    that the allowed roles are not refused and every other role gets 403.
+    """
+    cases = [
+        RouteCase(
+            method,
+            path,
+            str(requirement.capability),
+            policy.roles_with(requirement.capability),
+        )
+        for method, path, handler in http_handlers(app)
+        if isinstance(requirement := _opts(handler).get(REQUIRE_KEY), Requirement)
+    ]
+    return sorted(cases, key=lambda case: (case.path, case.method))

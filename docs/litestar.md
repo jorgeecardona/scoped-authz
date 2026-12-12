@@ -1,0 +1,122 @@
+# Litestar adapter
+
+Use this page to enforce a capability on a Litestar route. Install the extra:
+
+```bash
+pip install "scoped-authz[litestar]"
+```
+
+You write two small functions: one returns the `Principal` of the request, one returns its
+`Scope`. The adapter does the rest: one app-level guard, a check at boot, and a table of roles by
+route for your tests.
+
+## Example
+
+```python
+import asyncio
+from enum import StrEnum
+
+from litestar import Litestar, Request, delete, get, post
+from litestar.testing import AsyncTestClient
+
+from scoped_authz import Membership, Policy, Principal, Scope
+from scoped_authz.litestar import Authz, exempt, get_auth, require, role_route_cases
+
+
+class Role(StrEnum):
+    OWNER = "owner"
+    VIEWER = "viewer"
+
+
+class Cap(StrEnum):
+    READ = "read"
+    DELETE = "delete"
+
+
+policy = Policy({Role.OWNER: frozenset(Cap), Role.VIEWER: frozenset({Cap.READ})})
+ROLES = {"ana": "owner", "bob": "viewer"}
+ORG = Scope("org", "acme")
+
+
+async def load_principal(connection):
+    user = connection.headers.get("x-user")
+    if user is None:
+        return None  # nobody signed in: 401
+    return Principal(user, frozenset({Membership(user, ORG, ROLES[user])}), grants=None)
+
+
+async def resolve_scope(connection):
+    return Scope("project", connection.path_params["project_id"], parent=ORG)
+
+
+authz = Authz(policy, load_principal, resolve_scope)
+
+
+@get("/projects/{project_id:str}", **require(Cap.READ))
+async def read_project(project_id: str, request: Request) -> str:
+    return f"{get_auth(request).principal.subject} reads {project_id}"
+
+
+@delete("/projects/{project_id:str}", status_code=204, **require(Cap.DELETE))
+async def delete_project(project_id: str) -> None: ...
+
+
+@post("/login", **exempt("login itself"))
+async def login() -> str:
+    return "ok"
+
+
+app = Litestar([read_project, delete_project, login], guards=[authz.guard])
+authz.assert_routes(app)  # raises if a mutating route declares nothing
+
+
+async def main() -> None:
+    async with AsyncTestClient(app) as client:
+        for user in ("ana", "bob"):
+            response = await client.delete("/projects/web", headers={"x-user": user})
+            print(user, "DELETE", response.status_code)
+        print((await client.get("/projects/web", headers={"x-user": "bob"})).text)
+    for case in role_route_cases(app, policy):
+        print(case.method, case.path, sorted(case.allowed_roles))
+
+
+asyncio.run(main())
+```
+
+Output:
+
+```text
+ana DELETE 204
+bob DELETE 403
+bob reads web
+DELETE /projects/{project_id:str} ['owner']
+GET /projects/{project_id:str} ['owner', 'viewer']
+```
+
+## What the guard answers
+
+| Situation | Status |
+|---|---|
+| `principal` returns `None` | 401 |
+| The caller has no membership covering the scope, or the token is pinned elsewhere | 404 (or 403, see `out_of_scope_status`) |
+| A member whose roles or token lack the capability | 403 |
+| A route with no `require(...)` | the guard does nothing |
+
+`principal` and `scope` may raise their own HTTP exceptions. `scope` raises `NotFoundException`
+when the scope does not exist for the caller.
+
+## Rules
+
+- Declare with `**require(Cap.X)` on the decorator. On a `Controller`, write
+  `opt = require(Cap.X)`. One capability per route.
+- Mark a route that has its own authority with `**exempt("reason")`. The reason is required.
+- Call `authz.assert_routes(app)` right after `Litestar(...)`. A mutating route (POST, PUT,
+  PATCH, DELETE) with neither `require` nor `exempt` stops the boot. So does a capability that no
+  role holds, and a missing guard.
+- A route with another authority, such as an operator gate, passes
+  `has_other_authority=lambda handler: ...` to `assert_routes`.
+- The guard runs before dependencies. `principal` and `scope` open their own short database
+  session.
+- A handler that must check inside its body (the scope is in the request body) calls
+  `authz.raise_for(policy.decide(...))`. It answers the same status as the guard.
+- WebSocket routes are not checked.

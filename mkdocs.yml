@@ -55,7 +55,6 @@ markdown_extensions:
 # its links point at source files that are not part of the site, so --strict would fail on them.
 exclude_docs: |
   issues/
-  litestar-adapter-draft.md
 
 plugins:
   - search
@@ -77,10 +76,12 @@ plugins:
       sections:
         Usage documentation:
           - index.md
+          - litestar.md
         API reference:
           - api.md
 
 nav:
   - Home: index.md
+  - Litestar adapter: litestar.md
   - API reference: api.md
   - Changelog: changelog.md

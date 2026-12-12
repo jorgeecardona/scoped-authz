@@ -47,3 +47,15 @@ needs:
       - {kind: secondary, date: 2026-12-11, locator: "README.md"}
     proofs:
       - "test:tests/test_readme.py::test_quickstart_output"
+
+  - id: SA-6
+    text: >
+      When the developer declares a capability on a Litestar route, they can rely on one guard to
+      enforce it before the handler runs, and on a startup check that stops the boot when a
+      mutating route declares nothing.
+    sources:
+      - {kind: secondary, date: 2026-12-12, locator: "docs/litestar.md"}
+    proofs:
+      - "test:tests/test_litestar.py::test_missing_capability_is_403"
+      - "test:tests/test_litestar.py::test_a_mutating_route_with_no_authority_is_refused"
+      - "test:tests/test_docs_litestar.py::test_litestar_page_example_output"
