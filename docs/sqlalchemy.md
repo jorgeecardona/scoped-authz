@@ -150,3 +150,10 @@ CREATE POLICY tenant_isolation ON notes
 
 Checked on PostgreSQL 18 with psycopg 3: a new session sees 0 rows, 2 rows after `set_config`,
 0 rows after `commit()`, and the right rows again after a second `set_config`.
+
+To run that check yourself, start a PostgreSQL and set `SCOPED_AUTHZ_PG_URL` to a superuser URL.
+The test is `tests/test_postgres.py`. It is skipped when the variable is not set.
+
+```bash
+SCOPED_AUTHZ_PG_URL=postgresql+psycopg://postgres:secret@127.0.0.1:5432/postgres uv run pytest tests/test_postgres.py
+```
