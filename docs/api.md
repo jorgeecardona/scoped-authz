@@ -5,3 +5,5 @@
 ::: scoped_authz.litestar
 
 ::: scoped_authz.sqlalchemy
+
+::: scoped_authz.dynamic

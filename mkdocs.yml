@@ -85,5 +85,6 @@ nav:
   - Home: index.md
   - Litestar adapter: litestar.md
   - SQLAlchemy adapter: sqlalchemy.md
+  - Roles at run time: dynamic.md
   - API reference: api.md
   - Changelog: changelog.md

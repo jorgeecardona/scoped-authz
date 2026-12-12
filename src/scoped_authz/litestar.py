@@ -222,12 +222,20 @@ def _no_other_authority(_handler: BaseRouteHandler) -> bool:
     return False
 
 
+type PolicyFor[R: str, C: StrEnum] = Callable[
+    [ASGIConnection[Any, Any, Any, Any]], Awaitable[Policy[R, C]]
+]
+
+
 @dataclass(frozen=True, slots=True)
-class Authz[R: StrEnum, C: StrEnum]:
+class Authz[R: str, C: StrEnum]:
     """Wires a ``Policy`` to Litestar: the guard, the boot check and the Decision-to-HTTP mapping.
 
     Args:
-        policy: The role to capability map.
+        policy: The role to capability map. Or a function that returns the ``Policy`` for this
+            request, for roles loaded at run time (see ``scoped_authz.dynamic``). It runs after
+            ``principal`` and before ``scope``. The boot check cannot then know which
+            capabilities a role holds, so it skips that one check.
         principal: Returns the caller as a ``Principal``, or ``None`` when nobody is signed in
             (the guard answers 401). It may raise its own HTTP exception. It opens its own short
             database session: guards run before dependencies.
@@ -238,7 +246,7 @@ class Authz[R: StrEnum, C: StrEnum]:
             exists, 403 does not.
     """
 
-    policy: Policy[R, C]
+    policy: Policy[R, C] | PolicyFor[R, C]
     principal: Callable[[ASGIConnection[Any, Any, Any, Any]], Awaitable[Principal | None]]
     scope: Callable[[ASGIConnection[Any, Any, Any, Any]], Awaitable[Scope]]
     out_of_scope_status: Literal[403, 404] = 404
@@ -258,9 +266,10 @@ class Authz[R: StrEnum, C: StrEnum]:
         principal = await self.principal(connection)
         if principal is None:
             raise NotAuthorizedException
+        policy = await self.policy(connection) if callable(self.policy) else self.policy
         scope = await (requirement.scope or self.scope)(connection)
         capability = cast("C", requirement.capability)
-        decision = self.policy.decide(principal, capability, scope)
+        decision = policy.decide(principal, capability, scope)
         # Name the capability in a 403, so a console can say what to ask for. Never in a 404:
         # that answer must not tell the caller that the scope exists.
         detail = f"requires '{capability}'" if decision is Decision.MISSING_CAPABILITY else None
@@ -344,7 +353,7 @@ class Authz[R: StrEnum, C: StrEnum]:
         needs_authority = (MUTATING | _READS if check_reads else MUTATING) | {WEBSOCKET}
         problems: list[str] = []
         open_routes: list[str] = []
-        known = self.policy.capabilities
+        known = None if callable(self.policy) else self.policy.capabilities
         for method, path, handler in _all_handlers(app):
             opts = _opts(handler)
             requirement = opts.get(REQUIRE_KEY)
@@ -359,7 +368,11 @@ class Authz[R: StrEnum, C: StrEnum]:
                 )
                 if here
             ]
-            if isinstance(requirement, Requirement) and requirement.capability not in known:
+            if (
+                isinstance(requirement, Requirement)
+                and known is not None
+                and requirement.capability not in known
+            ):
                 problems.append(
                     f"{method} {path}: capability {requirement.capability!r} is held by no role"
                 )

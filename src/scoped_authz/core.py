@@ -100,7 +100,7 @@ class Decision(Enum):
     MISSING_CAPABILITY = "missing_capability"
 
 
-class Policy[R: StrEnum, C: StrEnum]:
+class Policy[R: str, C: StrEnum]:
     """The static map from role to capabilities, and the rule that applies it to a scope.
 
     Roles held on the scope and its ancestors add up (union). A role held lower never removes a

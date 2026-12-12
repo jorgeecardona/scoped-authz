@@ -106,11 +106,14 @@ are different denials, so your adapter can return 404 or 403 as you decide.
 ## Why scoped-authz
 
 Casbin keeps policy as strings in a file or a table, and OpenFGA, SpiceDB and Permify run as a
-server. Use one of them when you need custom roles, relationship graphs or policy edited at run
+server. Use one of them when you need relationship graphs, or a full policy language edited at run
 time.
 
-scoped-authz keeps roles and capabilities in code, so pyright checks them and a change shows up in
-a diff. Use it when the roles are fixed and you want no extra service.
+scoped-authz keeps capabilities in code, so pyright checks them and a change shows up in a diff.
+Use it when you want no extra service. Roles are in code by default.
+
+If your customers must add or change roles without a deploy, load only the roles from data with
+`scoped_authz.dynamic`. Capabilities stay in code. See [Roles at run time](dynamic.md).
 
 ## Key features
 
@@ -125,7 +128,8 @@ a diff. Use it when the roles are fixed and you want no extra service.
 
 ## Limits
 
-- No authentication, no operator concept, no custom roles, no permissions table.
+- No authentication, no operator concept, no permissions table. Custom roles only through
+  `scoped_authz.dynamic`, with capabilities fixed in code.
 - No FastAPI adapter yet.
 - The caller builds `Scope.parent` from its own data. Never build it from request input.
 - A `Scope` is identified by `(kind, id)`. Give an environment an id that is unique across

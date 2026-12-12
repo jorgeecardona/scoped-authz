@@ -89,6 +89,11 @@ needs:
       - kind: assumption
         who: Claude, from Jorge's note to self 2026-12-12
         date: '2026-12-12'
+    proofs:
+      - "test:tests/test_dynamic.py::test_a_role_edited_at_run_time_applies_to_the_next_request"
+      - "test:tests/test_dynamic.py::test_each_tenant_has_its_own_roles"
+      - "test:tests/test_dynamic.py::test_an_unknown_capability_is_refused_and_every_bad_entry_is_listed"
+      - "test:tests/test_docs_dynamic.py::test_dynamic_page_example_output"
 
   - id: SA-10
     text: >
