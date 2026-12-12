@@ -4,7 +4,7 @@ status: done
 area: core
 owner: null
 filed: 2026-12-12
-fixed_in: pending
+fixed_in: b87a0fa
 scope: S
 verify: test
 ---
