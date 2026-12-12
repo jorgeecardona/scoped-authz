@@ -1,11 +1,12 @@
 ---
 title: Build the SQLAlchemy adapter (MembershipSource, optional mixin, loader, session hook)
-status: open
+status: done
 area: core
 owner: null
 filed: 2026-12-11
 scope: M
 verify: test
+fixed_in: bd71c8c
 ---
 
 Source: `ACCESS-CONTROL-STANDARD.md`, section "Library".
@@ -114,3 +115,7 @@ migration.
 4. Should `set_scope_setting` ship, given crm is the only user and it is PostgreSQL-only?
 5. `scope_kind` as a constant string: does any product keep several scope kinds in ONE
    membership table?
+
+## Outcome (2026-12-12)
+
+Fable cut the draft to `MembershipMap` and `load_principal`: no scope tree (paas has no environment table; crm and accounting have one level), no session hook (it must run on the handler's session, not the guard's), no mixin (no user), no `Enum` branch. Built as described on docs/sqlalchemy.md. Not run on PostgreSQL: tests use SQLite. The `set_config(..., true)` recipe in the docs is from PostgreSQL's documented behaviour and is not run-verified.
