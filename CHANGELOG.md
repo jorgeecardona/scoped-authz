@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- `scoped-authz[litestar]` now accepts Litestar 2.19 and newer (was 2.23). The adapter tests pass on 2.19.0 and 2.21.1.
+
 ### Added
 
 - Docs: the row-level security recipe now uses `nullif` in the policy. After a commit, PostgreSQL returns an empty string for the setting, and a plain `uuid` cast raises an error.

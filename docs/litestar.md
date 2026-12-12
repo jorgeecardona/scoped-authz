@@ -6,6 +6,9 @@ Use this page to enforce a capability on a Litestar route. Install the extra:
 pip install "scoped-authz[litestar]"
 ```
 
+The adapter needs Litestar 2.19 or newer. The examples on this page use `FromPath`, which needs
+2.23. On an older Litestar, write the plain `str` annotation instead: the adapter does not care.
+
 You write two small functions: one returns the `Principal` of the request, one returns its
 `Scope`. The adapter does the rest: one app-level guard, a check at boot, and a table of roles by
 route for your tests.

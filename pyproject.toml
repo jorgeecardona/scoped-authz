@@ -23,7 +23,7 @@ classifiers = [
 dependencies = []
 
 [project.optional-dependencies]
-litestar = ["litestar>=2.23"]
+litestar = ["litestar>=2.19"]
 sqlalchemy = ["sqlalchemy[asyncio]>=2.0"]
 # docs are an *extra* (not a uv dependency-group) so Read the Docs can install them via pip
 docs = [

@@ -1300,7 +1300,7 @@ dev = [
 requires-dist = [
     { name = "aiosqlite", marker = "extra == 'docs'", specifier = ">=0.20" },
     { name = "litestar", marker = "extra == 'docs'", specifier = ">=2.23" },
-    { name = "litestar", marker = "extra == 'litestar'", specifier = ">=2.23" },
+    { name = "litestar", marker = "extra == 'litestar'", specifier = ">=2.19" },
     { name = "mkdocs", marker = "extra == 'docs'", specifier = ">=1.6" },
     { name = "mkdocs-llmstxt", marker = "extra == 'docs'", specifier = ">=0.5" },
     { name = "mkdocs-material", marker = "extra == 'docs'", specifier = ">=9.5" },
