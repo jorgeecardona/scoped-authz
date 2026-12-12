@@ -3,7 +3,7 @@ title: A role on one tenant's project also matches the same project id in anothe
 status: done
 area: core
 owner: null
-fixed_in: pending
+fixed_in: d2df837
 filed: 2026-12-12
 scope: S
 verify: test
