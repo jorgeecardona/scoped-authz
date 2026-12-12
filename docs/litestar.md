@@ -103,11 +103,53 @@ GET /projects/{project_id:str} ['owner', 'viewer']
 |---|---|
 | `principal` returns `None` | 401 |
 | The caller has no membership covering the scope, or the token is pinned elsewhere | 404 (or 403, see `out_of_scope_status`) |
-| A member whose roles or token lack the capability | 403 |
+| A member whose roles or token lack the capability | 403, body `requires 'the_capability'` |
 | A route with no `require(...)` | the guard does nothing |
+
+The 403 names the capability, so a console or CLI can say what to ask for. The 404 names nothing,
+so it does not tell the caller that the scope exists. In a handler, `authz.raise_for(decision,
+detail="...")` sets the body text.
 
 `principal` and `scope` may raise their own HTTP exceptions. `scope` raises `NotFoundException`
 when the scope does not exist for the caller.
+
+## Behaviours to know when you migrate
+
+Use this list when you replace an existing check with the guard. Each row is run by a test:
+`tests/test_contract.py` unless noted.
+
+| Case | Answer |
+|---|---|
+| A token granted on a project, used on its org | 404. A grant on a child scope does not open its parent. |
+| A token granted on an environment, used on its project | 404. Same rule. |
+| `grants=frozenset()` (an empty set) | 404 on every route. It locks the token out. |
+| A full token with no grant rows | Pass `grants=None`, not an empty set. `None` means not pinned. |
+| A token granted on an org, with a role held on that org | The role is the floor: the token only narrows it. |
+| A `Controller` with `opt = require(...)` | Every route of the controller, GET included, needs the capability. `tests/test_litestar.py` |
+| `Scope(kind, id)` with a UUID or an int as `id` | `TypeError`. Convert with `str()`. `tests/test_examples.py` |
+| One gated request | `principal` and `scope` are each called once. If each opens a database session, that is two. |
+
+To use one session, build a small object per request. The `principal` function opens the session,
+loads what it needs, and stores the result on `connection.scope["state"]`. The `scope` function
+reads it back and opens no new session.
+
+```python
+async def principal(connection: ASGIConnection) -> Principal | None:
+    async with sessionmaker() as session:
+        user = await load_user(session, connection)
+        if user is None:
+            return None
+        connection.scope.setdefault("state", {})["caller"] = user  # your own object
+        return await load_principal(session, MEMBERS, user.id)
+
+
+async def scope(connection: ASGIConnection) -> Scope:
+    user = connection.scope["state"]["caller"]  # no second session
+    return scope_from_path(user, connection.path_params)
+```
+
+`policy.capabilities_at(principal, scope)` returns the capabilities a principal has at a scope,
+roles narrowed by grants. Use it to mint a token no wider than its owner.
 
 ## A scope that is not in the path
 

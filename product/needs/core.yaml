@@ -146,3 +146,27 @@ needs:
       - "test:tests/test_litestar_signed_in.py::test_anonymous_gets_401"
       - "test:tests/test_litestar_signed_in.py::test_any_principal_gets_through_with_no_role_and_no_scope"
       - "test:tests/test_litestar_signed_in.py::test_a_mutating_route_with_no_declaration_fails_the_boot_check"
+
+  - id: SA-15
+    text: >
+      When access is refused, the developer's console or CLI can show the capability that is
+      missing, and the answer for a scope the caller cannot see names nothing.
+    sources:
+      - kind: secondary
+        date: 2026-12-12
+        locator: "GitLab issue #5, migration plan (paas)"
+    proofs:
+      - "test:tests/test_contract.py::test_the_status_table"
+      - "test:tests/test_contract.py::test_a_404_names_nothing"
+
+  - id: SA-16
+    text: >
+      When the developer migrates a product to the guard, they can read how tokens, controllers and
+      ids behave, and a test of the status table runs in CI.
+    sources:
+      - kind: secondary
+        date: 2026-12-12
+        locator: "GitLab issue #7, migration plan (paas)"
+    proofs:
+      - "test:tests/test_contract.py::test_the_status_table"
+      - "test:tests/test_contract.py::test_one_gated_request_calls_principal_and_scope_once"

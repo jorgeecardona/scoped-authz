@@ -233,21 +233,26 @@ class Authz[R: StrEnum, C: StrEnum]:
             raise NotAuthorizedException
         scope = await (requirement.scope or self.scope)(connection)
         capability = cast("C", requirement.capability)
-        self.raise_for(self.policy.decide(principal, capability, scope))
+        decision = self.policy.decide(principal, capability, scope)
+        # Name the capability in a 403, so a console can say what to ask for. Never in a 404:
+        # that answer must not tell the caller that the scope exists.
+        detail = f"requires '{capability}'" if decision is Decision.MISSING_CAPABILITY else None
+        self.raise_for(decision, detail=detail)
         state: dict[str, Any] = connection.scope.setdefault("state", {})  # pyright: ignore[reportUnknownMemberType]
         state[STATE_KEY] = AuthContext(principal, scope, capability)
 
-    def raise_for(self, decision: Decision) -> None:
+    def raise_for(self, decision: Decision, *, detail: str | None = None) -> None:
         """Raise the HTTP exception for ``decision``. Does nothing for ``ALLOWED``.
 
-        A handler that checks inside its body (the scope is in the request body) calls this, so
-        it answers the same status as the guard.
+        A handler that checks inside its body calls this, so it answers the same status as the
+        guard. ``detail`` is the text of the response body. Without it, Litestar's default text
+        is used ("Not Found", "Permission denied").
         """
         if decision is Decision.ALLOWED:
             return
         if decision is Decision.OUT_OF_SCOPE and self.out_of_scope_status == 404:  # noqa: PLR2004
-            raise NotFoundException
-        raise PermissionDeniedException
+            raise NotFoundException(detail=detail or "")
+        raise PermissionDeniedException(detail=detail or "")
 
     def route_problems(
         self,

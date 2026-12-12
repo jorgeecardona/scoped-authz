@@ -14,6 +14,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- The guard's 403 names the capability (`requires 'manage_resources'`). The 404 names nothing. `raise_for(decision, detail=...)` sets the text.
+- Docs: a list of behaviours to know when you migrate, and a test of the status table (anonymous 401, non-member 404, missing capability 403, token cases).
+- `Policy.capabilities_at(principal, scope)` is documented: the capabilities a principal has at a scope, roles narrowed by grants.
 - `signed_in()`: a route that needs a signed-in user and nothing else, for products without roles and for a caller's own account. The guard answers 401 for nobody, reads no scope and runs no policy.
 - `pending(reason)` marks a route not gated yet. `assert_routes(app, max_pending=N)` fails when more than N routes are pending and lists them. `route_declarations(app)` returns what every route declares, so a test never reads `handler.opt`.
 - `require(cap, scope=resolver)`: a route can find its own scope, for example an org id in the request body. The boot check and the role table still see it.
