@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `Policy.roles`, `Policy.capabilities` and `Policy.roles_with`: list what a policy holds.
 - `Policy.allowed` and `Policy.decide`: check a capability in a scope. Deny by default.
 - `Scope` with a parent chain. A role held on a scope applies to every scope below it.
 - `Grant`: a token pin that can only narrow what the roles allow.

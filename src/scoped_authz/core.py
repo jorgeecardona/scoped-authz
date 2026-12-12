@@ -112,6 +112,20 @@ class Policy[R: StrEnum, C: StrEnum]:
             str(role): caps for role, caps in role_capabilities.items()
         }
 
+    @property
+    def roles(self) -> frozenset[str]:
+        """Every role name in the map."""
+        return frozenset(self._by_role)
+
+    @property
+    def capabilities(self) -> frozenset[C]:
+        """Every capability that at least one role holds."""
+        return frozenset[C]().union(*self._by_role.values())
+
+    def roles_with(self, capability: C) -> frozenset[str]:
+        """Return the roles that hold ``capability``. Empty when no role does."""
+        return frozenset(role for role, caps in self._by_role.items() if capability in caps)
+
     def capabilities_at(self, principal: Principal, scope: Scope) -> frozenset[C]:
         """Return the capabilities ``principal`` has at ``scope``: roles, narrowed by grants."""
         return self._caps(principal, set(scope.chain()))
