@@ -4,7 +4,7 @@ status: done
 area: docs
 owner: null
 filed: 2026-12-12
-fixed_in: pending
+fixed_in: 0cf5769
 scope: S
 verify: test
 ---
