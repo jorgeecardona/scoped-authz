@@ -138,3 +138,15 @@ await session.execute(
 `set_config(name, value, true)` is local to the current transaction, like `SET LOCAL`, and takes
 bound parameters, which `SET LOCAL` does not. PostgreSQL only. Repeat it after a `commit()`: the
 setting ends with the transaction.
+
+After it ends, `current_setting('crm.current_tenant_id', true)` returns an empty string, not
+`NULL`. A policy that casts it straight to `uuid` then raises an error. Wrap it in `nullif`, so the
+policy matches no rows instead:
+
+```sql
+CREATE POLICY tenant_isolation ON notes
+    USING (tenant_id = nullif(current_setting('crm.current_tenant_id', true), '')::uuid);
+```
+
+Checked on PostgreSQL 18 with psycopg 3: a new session sees 0 rows, 2 rows after `set_config`,
+0 rows after `commit()`, and the right rows again after a second `set_config`.

@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Docs: the row-level security recipe now uses `nullif` in the policy. After a commit, PostgreSQL returns an empty string for the setting, and a plain `uuid` cast raises an error.
 - SQLAlchemy adapter, extra `scoped-authz[sqlalchemy]`: `MembershipMap` and `load_principal` build a `Principal` from your own membership table.
 - Litestar adapter, extra `scoped-authz[litestar]`: `require`, `exempt`, `Authz` (guard, boot check, `raise_for`), `get_auth` and `role_route_cases`.
 - `Policy.roles`, `Policy.capabilities` and `Policy.roles_with`: list what a policy holds.

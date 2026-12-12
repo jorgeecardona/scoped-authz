@@ -118,4 +118,4 @@ migration.
 
 ## Outcome (2026-12-12)
 
-Fable cut the draft to `MembershipMap` and `load_principal`: no scope tree (paas has no environment table; crm and accounting have one level), no session hook (it must run on the handler's session, not the guard's), no mixin (no user), no `Enum` branch. Built as described on docs/sqlalchemy.md. Not run on PostgreSQL: tests use SQLite. The `set_config(..., true)` recipe in the docs is from PostgreSQL's documented behaviour and is not run-verified.
+Fable cut the draft to `MembershipMap` and `load_principal`: no scope tree (paas has no environment table; crm and accounting have one level), no session hook (it must run on the handler's session, not the guard's), no mixin (no user), no `Enum` branch. Built as described on docs/sqlalchemy.md. Tests use SQLite. On 12-12-2026 `load_principal` (UUID subject) and the `set_config(..., true)` recipe were run on PostgreSQL 18 with psycopg 3 and row-level security. One fix: after the transaction ends the setting reads as an empty string, so the policy needs `nullif(..., '')` before the `uuid` cast (now in docs/sqlalchemy.md).
