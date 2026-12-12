@@ -129,7 +129,8 @@ a diff. Use it when the roles are fixed and you want no extra service.
 - No FastAPI adapter yet.
 - The caller builds `Scope.parent` from its own data. Never build it from request input.
 - A `Scope` is identified by `(kind, id)`. Give an environment an id that is unique across
-  projects, for example `"p1/prod"`.
+  projects, for example `"p1/prod"`. If two tenants can use the same project id, put the tenant in
+  the id, for example `"acme/web"`.
 - The API can change before 1.0.
 
 ## Links

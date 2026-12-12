@@ -101,12 +101,16 @@ needs:
 
   - id: SA-11
     text: >
-      When one product serves several tenants, a membership on a scope in one tenant never matches a
-      scope with the same id in another tenant: the check returns OUT_OF_SCOPE.
+      When one product serves several tenants, the developer can keep them apart by putting the
+      tenant in the scope id, the docs say so, and a role on one tenant never reaches another.
     sources:
       - kind: assumption
         who: Claude, from Jorge's note to self 2026-12-12
         date: '2026-12-12'
+    proofs:
+      - "test:tests/test_tenants.py::test_a_tenant_in_the_project_id_keeps_tenants_apart"
+      - "test:tests/test_tenants.py::test_a_role_on_the_tenant_reaches_only_its_own_projects"
+      - "test:tests/test_model_tenants.py::test_a_tenant_in_the_id_does_not_leak"
 
   - id: SA-12
     text: >

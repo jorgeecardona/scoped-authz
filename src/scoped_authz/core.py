@@ -17,6 +17,10 @@ class Scope:
     Identity is ``(kind, id)``, so ``id`` must be unique within its ``kind`` across the whole
     product. Use ``"p1/prod"`` or the row id for an environment, never just ``"prod"``.
 
+    When two tenants can each have a project with the same id, put the tenant in the id, for
+    example ``"acme/web"``. Without it, a role on one tenant's ``"web"`` also matches the other
+    tenant's ``"web"``. A role held on the tenant itself never crosses tenants.
+
     ``parent`` is a fact the adapter reads from the database, never from the request. It is left
     out of equality, so a stored ``Scope("project", "p1")`` matches the same project built with
     its full chain.

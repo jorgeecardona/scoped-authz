@@ -1,21 +1,6 @@
 from enum import StrEnum
 
-import pytest
-
 from scoped_authz import Decision, Membership, Policy, Principal, Scope
-
-
-def _projects() -> tuple[Scope, Scope]:
-    """Two tenants that each have a project with the same id."""
-    tenant_a = Scope("tenant", "a")
-    tenant_b = Scope("tenant", "b")
-    return Scope("project", "web", parent=tenant_a), Scope("project", "web", parent=tenant_b)
-
-
-# Known gap (SA-11): Scope equality ignores ``parent``, so a membership on tenant A's "web" also
-# matches tenant B's "web". strict=True: this test fails the run once the gap is fixed, as a
-# reminder to remove the mark and add the proof to SA-11.
-GAP = pytest.mark.xfail(strict=True, reason="SA-11: scope identity ignores the tenant")
 
 
 class Role(StrEnum):
@@ -27,23 +12,27 @@ class Cap(StrEnum):
 
 
 POLICY = Policy({Role.OWNER: frozenset(Cap)})
+TENANT_A = Scope("tenant", "a")
+TENANT_B = Scope("tenant", "b")
 
 
-@GAP
-def test_same_project_id_in_two_tenants_is_out_of_scope() -> None:
-    """SA-11: a role held on tenant A's project must not reach tenant B's project of that id."""
-    web_a, web_b = _projects()
-    alice = Principal("alice", frozenset({Membership("alice", web_a, Role.OWNER)}), grants=None)
+def _alice(*held: Scope) -> Principal:
+    return Principal("alice", frozenset(Membership("alice", s, Role.OWNER) for s in held), None)
+
+
+def test_a_tenant_in_the_project_id_keeps_tenants_apart() -> None:
+    """SA-11: with the tenant in the id, a role on one tenant's "web" stops at that tenant."""
+    web_a = Scope("project", "a/web", parent=TENANT_A)
+    web_b = Scope("project", "b/web", parent=TENANT_B)
+    alice = _alice(web_a)
     assert POLICY.decide(alice, Cap.READ, web_a) is Decision.ALLOWED
     assert POLICY.decide(alice, Cap.READ, web_b) is Decision.OUT_OF_SCOPE
 
 
-@pytest.mark.parametrize("held", [pytest.param("tenant"), pytest.param("project", marks=GAP)])
-def test_a_role_on_the_tenant_reaches_only_its_own_projects(held: str) -> None:
-    """The role on a tenant still reaches that tenant's projects, and not the other tenant's."""
-    web_a, web_b = _projects()
-    assert web_a.parent is not None
-    scope = web_a.parent if held == "tenant" else web_a
-    alice = Principal("alice", frozenset({Membership("alice", scope, Role.OWNER)}), grants=None)
+def test_a_role_on_the_tenant_reaches_only_its_own_projects() -> None:
+    """A role on the tenant itself never crosses tenants, even when project ids repeat."""
+    web_a = Scope("project", "web", parent=TENANT_A)
+    web_b = Scope("project", "web", parent=TENANT_B)
+    alice = _alice(TENANT_A)
     assert POLICY.decide(alice, Cap.READ, web_a) is Decision.ALLOWED
     assert POLICY.decide(alice, Cap.READ, web_b) is Decision.OUT_OF_SCOPE

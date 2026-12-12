@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Docs: when two tenants can use the same project id, put the tenant in the scope id. A role on one tenant's project otherwise also matches the other tenant's project of that id.
 - `scoped-authz[litestar]` now accepts Litestar 2.19 and newer (was 2.23). The adapter tests pass on 2.19.0 and 2.21.1.
 
 ### Added

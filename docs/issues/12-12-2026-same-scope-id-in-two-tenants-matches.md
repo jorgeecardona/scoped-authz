@@ -1,14 +1,15 @@
 ---
 title: A role on one tenant's project also matches the same project id in another tenant
-status: open
+status: done
 area: core
 owner: null
+fixed_in: pending
 filed: 2026-12-12
 scope: S
 verify: test
 ---
 
-Need: SA-11 in `product/needs/core.yaml`. Test: `tests/test_tenants.py` (two strict xfail marks).
+Need: SA-11 in `product/needs/core.yaml`. Tests: `tests/test_tenants.py`, `tests/test_model_tenants.py`.
 
 ## MEASURED
 
@@ -34,3 +35,7 @@ Need: SA-11 in `product/needs/core.yaml`. Test: `tests/test_tenants.py` (two str
 
 - Decide: docs fix only (say "put the tenant in the id" in the `Scope` docstring and the docs), or a field in the identity of `Scope`.
 - Remove the two `xfail` marks in `tests/test_tenants.py` and add the proof to SA-11.
+
+## Outcome
+
+Jorge chose the docs-only fix (12-12-2026). The `Scope` docstring and the README Limits now say to put the tenant in the id. The strict xfail marks are replaced by tests of that convention, and SA-11 has its proofs.
