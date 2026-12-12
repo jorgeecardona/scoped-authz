@@ -41,6 +41,7 @@ __all__ = [
     "Requirement",
     "RouteCase",
     "RouteDeclaration",
+    "SignedIn",
     "exempt",
     "get_auth",
     "http_handlers",
@@ -48,11 +49,13 @@ __all__ = [
     "require",
     "role_route_cases",
     "route_declarations",
+    "signed_in",
 ]
 
 REQUIRE_KEY = "scoped_authz_require"
 EXEMPT_KEY = "scoped_authz_exempt"
 PENDING_KEY = "scoped_authz_pending"
+SIGNED_IN_KEY = "scoped_authz_signed_in"
 STATE_KEY = "scoped_authz"
 MUTATING = frozenset({"POST", "PUT", "PATCH", "DELETE"})
 _SKIP_METHODS = frozenset({"OPTIONS", "HEAD"})
@@ -86,6 +89,11 @@ class Pending:
     reason: str
 
 
+@dataclass(frozen=True, slots=True)
+class SignedIn:
+    """A route that needs a signed-in principal and nothing else: no scope, no capability."""
+
+
 def require(capability: StrEnum, *, scope: ScopeResolver | None = None) -> dict[str, Any]:
     """Return decorator keywords that declare ``capability`` on a route.
 
@@ -112,6 +120,16 @@ def exempt(reason: str) -> dict[str, Any]:
     if not reason.strip():
         raise ValueError("exempt() needs a reason")
     return {EXEMPT_KEY: Exempt(reason)}
+
+
+def signed_in() -> dict[str, Any]:
+    """Return decorator keywords for a route that needs a signed-in user and nothing else.
+
+    Use it for a caller's own account routes, and for a product with no roles where ownership is
+    enforced in the queries. The guard calls ``Authz.principal`` and answers 401 when it returns
+    ``None``. It reads no scope and runs no policy. ``assert_routes`` accepts it as an authority.
+    """
+    return {SIGNED_IN_KEY: SignedIn()}
 
 
 def pending(reason: str) -> dict[str, Any]:
@@ -202,8 +220,13 @@ class Authz[R: StrEnum, C: StrEnum]:
         self, connection: ASGIConnection[Any, Any, Any, Any], handler: BaseRouteHandler
     ) -> None:
         """Enforce the capability a route declared. Returns at once for any other route."""
-        requirement = _opts(handler).get(REQUIRE_KEY)
+        opts = _opts(handler)
+        requirement = opts.get(REQUIRE_KEY)
         if not isinstance(requirement, Requirement):
+            if isinstance(opts.get(SIGNED_IN_KEY), SignedIn) and not await self.principal(
+                connection
+            ):
+                raise NotAuthorizedException
             return
         principal = await self.principal(connection)
         if principal is None:
@@ -235,9 +258,10 @@ class Authz[R: StrEnum, C: StrEnum]:
     ) -> list[str]:
         """Return every way ``app`` breaks the rules, as readable lines. Empty means sound.
 
-        A mutating route needs exactly one of: ``require``, ``exempt``, or an authority that
-        ``has_other_authority`` recognizes (for example an operator gate). A declared capability
-        must be held by at least one role. The guard must be installed on the app.
+        A mutating route needs exactly one of: ``require``, ``signed_in``, ``exempt``, or an
+        authority that ``has_other_authority`` recognizes (for example an operator gate). A
+        declared capability must be held by at least one role. The guard must be installed on the
+        app.
 
         A route marked ``pending`` is open. More than ``max_pending`` of them is a problem, and
         the lines list every one. Pin ``max_pending`` to today's count: it can only go down.
@@ -253,6 +277,7 @@ class Authz[R: StrEnum, C: StrEnum]:
                 for name, here in (
                     ("require", requirement is not None),
                     ("exempt", opts.get(EXEMPT_KEY) is not None),
+                    ("signed_in", opts.get(SIGNED_IN_KEY) is not None),
                     ("pending", opts.get(PENDING_KEY) is not None),
                     ("other authority", has_other_authority(handler)),
                 )
@@ -267,7 +292,7 @@ class Authz[R: StrEnum, C: StrEnum]:
             if method in MUTATING and not homes:
                 problems.append(
                     f"{method} {path}: mutating route with no authority: declare "
-                    "`**require(...)` or `**exempt(reason)` on its decorator"
+                    "`**require(...)`, `**signed_in()` or `**exempt(reason)` on its decorator"
                 )
             elif len(homes) > 1:
                 problems.append(f"{method} {path}: declares more than one of {', '.join(homes)}")
@@ -312,15 +337,16 @@ class RouteCase:
 
 @dataclass(frozen=True, slots=True)
 class RouteDeclaration:
-    """What one route declares: ``kind`` is ``require``, ``exempt``, ``pending`` or ``none``.
+    """What one route declares.
 
-    ``detail`` is the capability for ``require``, the reason for ``exempt`` and ``pending``, and
-    ``None`` for ``none``.
+    ``kind`` is ``require``, ``signed_in``, ``exempt``, ``pending`` or ``none``. ``detail`` is the
+    capability for ``require``, the reason for ``exempt`` and ``pending``, and ``None`` for
+    ``signed_in`` and ``none``.
     """
 
     method: str
     path: str
-    kind: Literal["require", "exempt", "pending", "none"]
+    kind: Literal["require", "signed_in", "exempt", "pending", "none"]
     detail: str | None
 
 
@@ -328,7 +354,7 @@ def route_declarations(app: Litestar) -> list[RouteDeclaration]:
     """Return what every HTTP route declares, sorted by path and method.
 
     Use it in a product test, for example to count the ``pending`` routes, so the test never reads
-    ``handler.opt``. A route that has none of the three declarations is ``none``. The routes that
+    ``handler.opt``. A route that has none of the declarations is ``none``. The routes that
     Litestar adds for its OpenAPI docs are listed too, as ``none``.
     """
     rows: list[RouteDeclaration] = []
@@ -339,6 +365,8 @@ def route_declarations(app: Litestar) -> list[RouteDeclaration]:
         pended = opts.get(PENDING_KEY)
         if isinstance(requirement, Requirement):
             rows.append(RouteDeclaration(method, path, "require", str(requirement.capability)))
+        elif isinstance(opts.get(SIGNED_IN_KEY), SignedIn):
+            rows.append(RouteDeclaration(method, path, "signed_in", None))
         elif isinstance(exempted, Exempt):
             rows.append(RouteDeclaration(method, path, "exempt", exempted.reason))
         elif isinstance(pended, Pending):

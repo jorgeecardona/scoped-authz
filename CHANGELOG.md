@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `signed_in()`: a route that needs a signed-in user and nothing else, for products without roles and for a caller's own account. The guard answers 401 for nobody, reads no scope and runs no policy.
 - `pending(reason)` marks a route not gated yet. `assert_routes(app, max_pending=N)` fails when more than N routes are pending and lists them. `route_declarations(app)` returns what every route declares, so a test never reads `handler.opt`.
 - `require(cap, scope=resolver)`: a route can find its own scope, for example an org id in the request body. The boot check and the role table still see it.
 - Docs: the row-level security recipe now uses `nullif` in the policy. After a commit, PostgreSQL returns an empty string for the setting, and a plain `uuid` cast raises an error.

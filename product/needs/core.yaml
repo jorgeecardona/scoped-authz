@@ -133,3 +133,16 @@ needs:
       - "test:tests/test_litestar_pending.py::test_max_pending_pins_the_count"
       - "test:tests/test_litestar_pending.py::test_a_new_pending_route_breaks_the_pinned_count"
       - "test:tests/test_litestar_pending.py::test_route_declarations_list_every_route_without_reading_opt"
+
+  - id: SA-14
+    text: >
+      When the developer's product has no roles, they can declare that a route needs only a
+      signed-in user, and a mutating route with no declaration still stops the boot.
+    sources:
+      - kind: secondary
+        date: 2026-12-12
+        locator: "GitLab issue #4, migration plan (tyko, timbre, lingua)"
+    proofs:
+      - "test:tests/test_litestar_signed_in.py::test_anonymous_gets_401"
+      - "test:tests/test_litestar_signed_in.py::test_any_principal_gets_through_with_no_role_and_no_scope"
+      - "test:tests/test_litestar_signed_in.py::test_a_mutating_route_with_no_declaration_fails_the_boot_check"

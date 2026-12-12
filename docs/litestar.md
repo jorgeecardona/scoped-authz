@@ -134,6 +134,23 @@ async def create_project(data: JSONBody[NewProject]) -> Project: ...
 
 The full example is in `tests/test_litestar_scope.py`.
 
+## A route that needs only a signed-in user
+
+Use `signed_in()` when a route needs a user but no role: a caller's own account, or a product
+with no roles where each query already filters by owner. Do not invent a one-role policy for it.
+
+```python
+@post("/me/password", **signed_in())
+async def change_password() -> None: ...
+```
+
+- The guard calls your `principal` function and answers 401 when it returns `None`.
+- It reads no scope and runs no policy, so any signed-in user gets through.
+- `assert_routes` accepts it, so a mutating route you forgot still stops the boot.
+- It is not in `role_route_cases`, which lists capabilities. `route_declarations` lists it as
+  `signed_in`.
+- `get_auth` does not work on this route, because there is no scope or capability to return.
+
 ## Routes you have not gated yet
 
 Use `pending("reason")` while you move a product to the guard one route at a time. A pending
@@ -151,7 +168,7 @@ authz.assert_routes(app, max_pending=4)
   down.
 - The error lists every pending route.
 - `route_declarations(app)` returns one row per route: `method`, `path`, `kind` (`require`,
-  `exempt`, `pending` or `none`) and `detail` (the capability or the reason). Use it in a test
+  `signed_in`, `exempt`, `pending` or `none`) and `detail` (the capability or the reason). Use it in a test
   to count or list routes. Do not read `handler.opt`.
 - `route_declarations` also lists the routes Litestar adds for its OpenAPI docs, as `none`.
 
@@ -159,10 +176,11 @@ authz.assert_routes(app, max_pending=4)
 
 - Declare with `**require(Cap.X)` on the decorator. On a `Controller`, write
   `opt = require(Cap.X)`. One capability per route.
+- Mark a route that needs only a signed-in user with `**signed_in()`.
 - Mark a route that has its own authority with `**exempt("reason")`. The reason is required.
 - Mark a route that is not gated yet with `**pending("reason")`. See the section above.
 - Call `authz.assert_routes(app)` right after `Litestar(...)`. A mutating route (POST, PUT,
-  PATCH, DELETE) with none of `require`, `exempt` or `pending` stops the boot. So does a capability that no
+  PATCH, DELETE) with none of `require`, `signed_in`, `exempt` or `pending` stops the boot. So does a capability that no
   role holds, and a missing guard.
 - A route with another authority, such as an operator gate, passes a predicate to
   `assert_routes`. paas does it this way: a handler is gated when its signature names the
