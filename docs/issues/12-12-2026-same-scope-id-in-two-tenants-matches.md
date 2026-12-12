@@ -19,6 +19,11 @@ Need: SA-11 in `product/needs/core.yaml`. Test: `tests/test_tenants.py` (two str
 - The docs already say `id` must be unique within its `kind`. Any product that reuses a project
   id across tenants breaks that rule without a warning.
 
+- Model check with musil (`tests/test_model_tenants.py`, runs the real `Policy`, 2 tenants, 2
+  project ids): raw project ids leak. Shortest failing run, 3 actions: create `A/web`, create
+  `B/web`, hold a role on `A/web`. Two ways avoid it, both pass the same check: put the tenant in
+  the id (`"A/web"`), or keep ids unique across tenants (the documented rule).
+
 ## INFERRED
 
 - Fable review (12-12-2026): a tenant is already a root scope kind, so no `Scope.tenant` field is
@@ -27,5 +32,5 @@ Need: SA-11 in `product/needs/core.yaml`. Test: `tests/test_tenants.py` (two str
 
 ## Done
 
-- Decide: docs fix only, or a field in the identity of `Scope`.
+- Decide: docs fix only (say "put the tenant in the id" in the `Scope` docstring and the docs), or a field in the identity of `Scope`.
 - Remove the two `xfail` marks in `tests/test_tenants.py` and add the proof to SA-11.
