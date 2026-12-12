@@ -170,3 +170,27 @@ needs:
     proofs:
       - "test:tests/test_contract.py::test_the_status_table"
       - "test:tests/test_contract.py::test_one_gated_request_calls_principal_and_scope_once"
+
+  - id: SA-17
+    text: >
+      When the developer moves a live product to a stricter policy, they can run it beside the live
+      one for a week, see where it would deny, and no request is refused because of it.
+    sources:
+      - kind: secondary
+        date: 2026-12-12
+        locator: "GitLab issue #3, migration plan (crm)"
+    proofs:
+      - "test:tests/test_litestar_shadow.py::test_the_live_policy_allows_the_target_denies_and_on_deny_runs_once"
+      - "test:tests/test_litestar_shadow.py::test_an_error_in_on_deny_never_reaches_the_caller"
+
+  - id: SA-18
+    text: >
+      When a GET route returns sensitive data, the developer can have the boot check refuse it
+      while it declares no authority.
+    sources:
+      - kind: secondary
+        date: 2026-12-12
+        locator: "GitLab issue #6, migration plan (paas, crm)"
+    proofs:
+      - "test:tests/test_litestar_reads.py::test_check_reads_refuses_a_get_with_no_declaration"
+      - "test:tests/test_litestar_reads.py::test_a_get_with_no_declaration_passes_by_default"

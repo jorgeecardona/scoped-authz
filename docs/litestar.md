@@ -193,6 +193,44 @@ async def change_password() -> None: ...
   `signed_in`.
 - `get_auth` does not work on this route, because there is no scope or capability to return.
 
+## Try a stricter policy first (shadow mode)
+
+Use `authz.shadow(target_policy, on_deny)` when you move a live system to a stricter policy. The
+live policy keeps deciding. The shadow guard asks the target policy the same question and tells
+you where it would have said no. It never refuses a request.
+
+```python
+def log_would_deny(connection, context, decision):
+    logger.warning("would deny %s on %s: %s", context.principal.subject, context.scope, decision)
+
+
+app = Litestar(
+    route_handlers=[...],
+    guards=[authz.guard, authz.shadow(TARGET_POLICY, log_would_deny)],
+)
+```
+
+- Put the shadow guard after `authz.guard`. Before it, the first request fails with a 500: a
+  silent shadow would log nothing for a week.
+- `on_deny` gets the connection, the `AuthContext` and the `Decision` (`OUT_OF_SCOPE` or
+  `MISSING_CAPABILITY`). It may be `async`.
+- An error in `on_deny` is logged and does not reach the caller.
+- It only runs for routes with `require(...)` that the live guard allowed.
+- The target policy needs the same capability names as the live one.
+
+## Check GET routes too
+
+`assert_routes(app)` checks POST, PUT, PATCH and DELETE. Add `check_reads=True` to check GET too.
+A GET with none of `require`, `signed_in`, `exempt` or `pending` stops the boot. A product that
+returns secrets from a GET needs this.
+
+```python
+authz.assert_routes(app, check_reads=True)
+```
+
+It is off by default. The routes that Litestar adds itself (OpenAPI docs, static files) are not
+checked.
+
 ## Routes you have not gated yet
 
 Use `pending("reason")` while you move a product to the guard one route at a time. A pending

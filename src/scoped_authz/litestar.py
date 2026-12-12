@@ -14,6 +14,8 @@ where a mutating route declares nothing.
 
 from __future__ import annotations
 
+import inspect
+import logging
 from collections.abc import Awaitable, Callable, Iterator
 from dataclasses import dataclass
 from enum import StrEnum
@@ -32,6 +34,8 @@ if TYPE_CHECKING:
     from litestar import Litestar
     from litestar.connection import ASGIConnection
     from litestar.handlers import BaseRouteHandler
+
+logger = logging.getLogger(__name__)
 
 __all__ = [
     "AuthContext",
@@ -58,6 +62,7 @@ PENDING_KEY = "scoped_authz_pending"
 SIGNED_IN_KEY = "scoped_authz_signed_in"
 STATE_KEY = "scoped_authz"
 MUTATING = frozenset({"POST", "PUT", "PATCH", "DELETE"})
+_READS = frozenset({"GET"})
 _SKIP_METHODS = frozenset({"OPTIONS", "HEAD"})
 
 
@@ -191,6 +196,13 @@ def _opts(handler: BaseRouteHandler) -> dict[str, Any]:
     return handler.opt
 
 
+def _from_litestar(handler: BaseRouteHandler) -> bool:
+    """True for a route Litestar adds itself (OpenAPI docs, static files)."""
+    fn: Any = getattr(handler, "fn", None)
+    fn = getattr(fn, "value", fn)  # older Litestar wraps the function
+    return str(getattr(fn, "__module__", "")).startswith("litestar.")
+
+
 def _no_other_authority(_handler: BaseRouteHandler) -> bool:
     return False
 
@@ -241,6 +253,44 @@ class Authz[R: StrEnum, C: StrEnum]:
         state: dict[str, Any] = connection.scope.setdefault("state", {})  # pyright: ignore[reportUnknownMemberType]
         state[STATE_KEY] = AuthContext(principal, scope, capability)
 
+    def shadow(
+        self,
+        target: Policy[Any, Any],
+        on_deny: Callable[
+            [ASGIConnection[Any, Any, Any, Any], AuthContext, Decision], Awaitable[None] | None
+        ],
+    ) -> Callable[[ASGIConnection[Any, Any, Any, Any], BaseRouteHandler], Awaitable[None]]:
+        """Return a guard that never refuses, to try a stricter policy on live traffic.
+
+        Install it after ``authz.guard``: ``Litestar(guards=[authz.guard, authz.shadow(...)])``.
+        For each request the live guard allowed, it asks ``target`` the same question. When the
+        answer is not ``ALLOWED``, it calls ``on_deny(connection, auth_context, decision)``
+        (sync or async). The request goes on either way. An error in ``on_deny`` is logged and
+        does not reach the caller.
+
+        Raises:
+            ImproperlyConfiguredException: At request time, if the shadow guard runs on a
+                ``require`` route before ``authz.guard`` did. A silent shadow would log nothing.
+        """
+
+        async def shadow_guard(
+            connection: ASGIConnection[Any, Any, Any, Any], handler: BaseRouteHandler
+        ) -> None:
+            if not isinstance(_opts(handler).get(REQUIRE_KEY), Requirement):
+                return
+            context = get_auth(connection)
+            decision = target.decide(context.principal, context.capability, context.scope)
+            if decision is Decision.ALLOWED:
+                return
+            try:
+                result = on_deny(connection, context, decision)
+                if inspect.isawaitable(result):
+                    await result
+            except Exception:
+                logger.exception("scoped-authz shadow: on_deny failed")
+
+        return shadow_guard
+
     def raise_for(self, decision: Decision, *, detail: str | None = None) -> None:
         """Raise the HTTP exception for ``decision``. Does nothing for ``ALLOWED``.
 
@@ -260,6 +310,7 @@ class Authz[R: StrEnum, C: StrEnum]:
         *,
         has_other_authority: Callable[[BaseRouteHandler], bool] = _no_other_authority,
         max_pending: int = 0,
+        check_reads: bool = False,
     ) -> list[str]:
         """Return every way ``app`` breaks the rules, as readable lines. Empty means sound.
 
@@ -270,7 +321,11 @@ class Authz[R: StrEnum, C: StrEnum]:
 
         A route marked ``pending`` is open. More than ``max_pending`` of them is a problem, and
         the lines list every one. Pin ``max_pending`` to today's count: it can only go down.
+
+        By default only POST, PUT, PATCH and DELETE need a declaration. With ``check_reads=True`` a
+        GET needs one too, except the routes Litestar adds itself (OpenAPI docs, static files).
         """
+        needs_authority = MUTATING | _READS if check_reads else MUTATING
         problems: list[str] = []
         open_routes: list[str] = []
         known = self.policy.capabilities
@@ -294,9 +349,10 @@ class Authz[R: StrEnum, C: StrEnum]:
                 )
             if opts.get(PENDING_KEY) is not None:
                 open_routes.append(f"{method} {path}")
-            if method in MUTATING and not homes:
+            if method in needs_authority and not homes and not _from_litestar(handler):
+                kind = "mutating route" if method in MUTATING else "read route"
                 problems.append(
-                    f"{method} {path}: mutating route with no authority: declare "
+                    f"{method} {path}: {kind} with no authority: declare "
                     "`**require(...)`, `**signed_in()` or `**exempt(reason)` on its decorator"
                 )
             elif len(homes) > 1:
@@ -317,6 +373,7 @@ class Authz[R: StrEnum, C: StrEnum]:
         *,
         has_other_authority: Callable[[BaseRouteHandler], bool] = _no_other_authority,
         max_pending: int = 0,
+        check_reads: bool = False,
     ) -> None:
         """Raise ``RuntimeError`` listing every problem ``route_problems`` finds.
 
@@ -324,7 +381,10 @@ class Authz[R: StrEnum, C: StrEnum]:
         ``on_startup`` does not run for an app built without a lifespan.
         """
         problems = self.route_problems(
-            app, has_other_authority=has_other_authority, max_pending=max_pending
+            app,
+            has_other_authority=has_other_authority,
+            max_pending=max_pending,
+            check_reads=check_reads,
         )
         if problems:
             raise RuntimeError("route authorization is fail-open:\n  " + "\n  ".join(problems))

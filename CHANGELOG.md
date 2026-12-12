@@ -14,6 +14,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `authz.shadow(target_policy, on_deny)`: a guard that never refuses and tells you where a stricter policy would deny, to try it on live traffic.
+- `assert_routes(app, check_reads=True)`: a GET with no declaration also stops the boot. Off by default.
 - The guard's 403 names the capability (`requires 'manage_resources'`). The 404 names nothing. `raise_for(decision, detail=...)` sets the text.
 - Docs: a list of behaviours to know when you migrate, and a test of the status table (anonymous 401, non-member 404, missing capability 403, token cases).
 - `Policy.capabilities_at(principal, scope)` is documented: the capabilities a principal has at a scope, roles narrowed by grants.
