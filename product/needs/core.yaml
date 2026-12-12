@@ -103,6 +103,10 @@ needs:
       - kind: assumption
         who: Claude, from Jorge's note to self 2026-12-12
         date: '2026-12-12'
+    proofs:
+      - "test:tests/test_fields.py::test_each_role_sees_its_own_fields"
+      - "test:tests/test_fields.py::test_a_field_or_record_with_no_rule_is_hidden"
+      - "test:tests/test_docs_fields.py::test_fields_page_example_output"
 
   - id: SA-11
     text: >
@@ -125,6 +129,9 @@ needs:
       - kind: assumption
         who: Claude, from Jorge's note to self 2026-12-12
         date: '2026-12-12'
+    proofs:
+      - "test:tests/test_fields.py::test_each_role_sees_its_own_fields"
+      - "test:tests/test_fields.py::test_a_token_pinned_to_the_reduced_form_sees_it_reduced"
 
   - id: SA-13
     text: >

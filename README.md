@@ -124,6 +124,8 @@ If your customers must add or change roles without a deploy, load only the roles
 - Two denial reasons: `OUT_OF_SCOPE` and `MISSING_CAPABILITY`.
 - Litestar adapter: `require(Cap.X)` on a route, one guard, a boot check, a role-by-route table. See the [Litestar page](https://cardona-oss.gitlab.io/scoped-authz/litestar/).
 - SQLAlchemy adapter: build a `Principal` from the membership table you already have. See the [SQLAlchemy page](https://cardona-oss.gitlab.io/scoped-authz/sqlalchemy/).
+- Field levels: `FieldPolicy` says whether a role sees a field in full, reduced or not at all. See the [Fields page](https://cardona-oss.gitlab.io/scoped-authz/fields/).
+- Roles from data, for customers who edit roles: `scoped_authz.dynamic`. See the [Roles at run time page](https://cardona-oss.gitlab.io/scoped-authz/dynamic/).
 - Frozen dataclasses, typed API, strict pyright, no dependencies in the core.
 
 ## Limits

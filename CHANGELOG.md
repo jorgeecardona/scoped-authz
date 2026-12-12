@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `scoped_authz.fields`: `FieldPolicy` and `FieldRule` say whether a role sees a field in full, reduced or not at all. A reduced form is a capability of its own. You cut the value.
 - `scoped_authz.dynamic.policy_from_data(Capability, rows)`: build a `Policy` whose role names and role-to-capability sets come from data your customers edit. Capabilities stay in code, and an unknown capability name is refused. `Authz` accepts a function that returns the policy for each request.
 - WebSocket routes are now checked at boot: a `@websocket` route needs a declaration, and the guard refuses the handshake for a caller without the capability.
 - `authz.shadow(target_policy, on_deny)`: a guard that never refuses and tells you where a stricter policy would deny, to try it on live traffic.

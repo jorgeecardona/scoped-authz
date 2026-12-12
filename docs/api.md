@@ -7,3 +7,5 @@
 ::: scoped_authz.sqlalchemy
 
 ::: scoped_authz.dynamic
+
+::: scoped_authz.fields
