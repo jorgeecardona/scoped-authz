@@ -53,11 +53,18 @@ MUTATING = frozenset({"POST", "PUT", "PATCH", "DELETE"})
 _SKIP_METHODS = frozenset({"OPTIONS", "HEAD"})
 
 
+ScopeResolver = Callable[["ASGIConnection[Any, Any, Any, Any]"], Awaitable[Scope]]
+
+
 @dataclass(frozen=True, slots=True)
 class Requirement:
-    """The capability a route needs."""
+    """The capability a route needs, and where to find the scope it acts on.
+
+    ``scope`` is ``None`` when the route uses ``Authz.scope``.
+    """
 
     capability: StrEnum
+    scope: ScopeResolver | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -67,14 +74,21 @@ class Exempt:
     reason: str
 
 
-def require(capability: StrEnum) -> dict[str, Any]:
+def require(capability: StrEnum, *, scope: ScopeResolver | None = None) -> dict[str, Any]:
     """Return decorator keywords that declare ``capability`` on a route.
 
     Spread them into the decorator: ``@get("/x", **require(Cap.READ))``. On a ``Controller``
     class, write ``opt = require(Cap.READ)`` instead. The return type is ``dict[str, Any]`` so
     that strict pyright accepts the spread into Litestar's typed decorator arguments.
+
+    Args:
+        capability: What the route needs.
+        scope: Finds the ``Scope`` for this route only, in place of ``Authz.scope``. Use it when
+            the scope is not where the app-wide resolver looks, for example an org id in the
+            request body. Same contract as ``Authz.scope``: it raises ``NotFoundException``
+            itself when the scope does not exist for the caller.
     """
-    return {REQUIRE_KEY: Requirement(capability)}
+    return {REQUIRE_KEY: Requirement(capability, scope)}
 
 
 def exempt(reason: str) -> dict[str, Any]:
@@ -147,7 +161,8 @@ class Authz[R: StrEnum, C: StrEnum]:
             (the guard answers 401). It may raise its own HTTP exception. It opens its own short
             database session: guards run before dependencies.
         scope: Returns the ``Scope`` (with its ``parent`` chain) the request acts on. It raises
-            ``NotFoundException`` itself when the scope does not exist for the caller.
+            ``NotFoundException`` itself when the scope does not exist for the caller. A route
+            can use its own with ``require(cap, scope=...)``.
         out_of_scope_status: The status for ``Decision.OUT_OF_SCOPE``: 404 hides that the scope
             exists, 403 does not.
     """
@@ -167,7 +182,7 @@ class Authz[R: StrEnum, C: StrEnum]:
         principal = await self.principal(connection)
         if principal is None:
             raise NotAuthorizedException
-        scope = await self.scope(connection)
+        scope = await (requirement.scope or self.scope)(connection)
         capability = cast("C", requirement.capability)
         self.raise_for(self.policy.decide(principal, capability, scope))
         state: dict[str, Any] = connection.scope.setdefault("state", {})  # pyright: ignore[reportUnknownMemberType]

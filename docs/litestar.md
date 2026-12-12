@@ -109,6 +109,31 @@ GET /projects/{project_id:str} ['owner', 'viewer']
 `principal` and `scope` may raise their own HTTP exceptions. `scope` raises `NotFoundException`
 when the scope does not exist for the caller.
 
+## A scope that is not in the path
+
+Use `require(cap, scope=resolver)` when one route finds its scope somewhere else, for example an
+org id in the request body. The resolver replaces `Authz.scope` for that route only. The boot
+check and the role table still see the declaration.
+
+```python
+async def org_from_body(connection: ASGIConnection) -> Scope:
+    body = await Request(connection.scope, connection.receive).json()
+    if body.get("org_id") not in KNOWN_ORGS:
+        raise NotFoundException
+    return Scope("org", body["org_id"])
+
+
+@post("/projects", status_code=201, **require(Cap.MANAGE_PROJECTS, scope=org_from_body))
+async def create_project(data: JSONBody[NewProject]) -> Project: ...
+```
+
+- The guard reads the body first. The handler still reads it after.
+- A viewer gets 403, an admin 201, a non-member 404, as on any other route.
+- The resolver has the same contract as `Authz.scope`: it raises `NotFoundException` itself when
+  the scope does not exist for the caller.
+
+The full example is in `tests/test_litestar_scope.py`.
+
 ## Rules
 
 - Declare with `**require(Cap.X)` on the decorator. On a `Controller`, write
