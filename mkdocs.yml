@@ -77,11 +77,13 @@ plugins:
         Usage documentation:
           - index.md
           - litestar.md
+          - sqlalchemy.md
         API reference:
           - api.md
 
 nav:
   - Home: index.md
   - Litestar adapter: litestar.md
+  - SQLAlchemy adapter: sqlalchemy.md
   - API reference: api.md
   - Changelog: changelog.md

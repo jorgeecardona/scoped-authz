@@ -15,7 +15,8 @@ Rules of the design (the spec is `ACCESS-CONTROL-STANDARD.md`, section "Library"
 - Roles on the scope chain add up (union).
 - Grants only narrow. `grants=None` is not pinned. An empty set grants nothing.
 - No authentication, no operator concept, no custom roles, no fixed table, no migrations.
-- No framework types in the core. Adapters are extras: `scoped_authz/litestar.py` is built; SQLAlchemy and FastAPI are not.
+- No framework types in the core. Adapters are extras: `scoped_authz/litestar.py` and `scoped_authz/sqlalchemy.py` are built; FastAPI is not.
+- The SQLAlchemy adapter is `MembershipMap` plus `load_principal` only. Fable cut the scope tree, the session hook and the mixin (2026-12-12). Do not add them back without a second user.
 - `require()` and `exempt()` return `dict[str, Any]` on purpose: strict pyright rejects a typed dict spread into Litestar's decorators.
 - `Scope.parent` comes from the database, never from the request. Ids are `str`.
 - Keep it small. Extract from working code in paas and accounting; do not design in the abstract.

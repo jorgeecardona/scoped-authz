@@ -31,7 +31,7 @@ A role held on a scope applies to every scope below it (org, project, environmen
 Roles held on the chain add up. A token carries grants that can only narrow what its owner may do.
 A principal with no matching membership is denied.
 
-Status: alpha. The core and the Litestar adapter are built. The SQLAlchemy adapter is not.
+Status: alpha. The core, the Litestar adapter and the SQLAlchemy adapter are built.
 
 ## Install
 
@@ -120,12 +120,13 @@ a diff. Use it when the roles are fixed and you want no extra service.
 - Token grants only narrow. An empty grant set grants nothing. `None` means not pinned.
 - Two denial reasons: `OUT_OF_SCOPE` and `MISSING_CAPABILITY`.
 - Litestar adapter: `require(Cap.X)` on a route, one guard, a boot check, a role-by-route table. See the [Litestar page](https://cardona-oss.gitlab.io/scoped-authz/litestar/).
+- SQLAlchemy adapter: build a `Principal` from the membership table you already have. See the [SQLAlchemy page](https://cardona-oss.gitlab.io/scoped-authz/sqlalchemy/).
 - Frozen dataclasses, typed API, strict pyright, no dependencies in the core.
 
 ## Limits
 
 - No authentication, no operator concept, no custom roles, no permissions table.
-- No SQLAlchemy or FastAPI adapter yet.
+- No FastAPI adapter yet.
 - The caller builds `Scope.parent` from its own data. Never build it from request input.
 - A `Scope` is identified by `(kind, id)`. Give an environment an id that is unique across
   projects, for example `"p1/prod"`.

@@ -2,6 +2,6 @@
 
 from scoped_authz.core import Decision, Grant, Membership, Policy, Principal, Scope
 
-__version__ = "0.1.2"  # the single source of truth; pyproject reads it via [tool.hatch.version]
+__version__ = "0.1.3"  # the single source of truth; pyproject reads it via [tool.hatch.version]
 
 __all__ = ["Decision", "Grant", "Membership", "Policy", "Principal", "Scope"]
