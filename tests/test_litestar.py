@@ -7,6 +7,7 @@ import pytest
 from litestar import Controller, Litestar, Request, delete, get, post
 from litestar.connection import ASGIConnection
 from litestar.exceptions import ImproperlyConfiguredException, NotFoundException
+from litestar.params import FromPath
 from litestar.testing import TestClient
 
 from scoped_authz import Decision, Membership, Policy, Principal, Scope
@@ -58,13 +59,15 @@ async def resolve_scope(connection: ASGIConnection[Any, Any, Any, Any]) -> Scope
 
 
 @get("/projects/{project_id:str}", **require(Cap.READ))
-async def read_project(project_id: str, request: Request[Any, Any, Any]) -> dict[str, str]:
+async def read_project(
+    project_id: FromPath[str], request: Request[Any, Any, Any]
+) -> dict[str, str]:
     auth = get_auth(request)
     return {"scope": auth.scope.id, "who": auth.principal.subject}
 
 
 @delete("/projects/{project_id:str}", status_code=204, **require(Cap.DELETE))
-async def delete_project(project_id: str) -> None:
+async def delete_project(project_id: FromPath[str]) -> None:
     return None
 
 
@@ -211,7 +214,7 @@ def test_a_controller_declares_with_opt() -> None:
         opt = require(Cap.DELETE)
 
         @delete("/{thing_id:str}", status_code=204)
-        async def remove(self, thing_id: str) -> None:
+        async def remove(self, thing_id: FromPath[str]) -> None:
             return None
 
     app = make_app(AUTHZ, Things)

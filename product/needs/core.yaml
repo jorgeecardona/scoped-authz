@@ -70,3 +70,13 @@ needs:
       - "test:tests/test_sqlalchemy.py::test_crm_uuid_ids_become_strings"
       - "test:tests/test_sqlalchemy.py::test_where_filters_soft_deleted_rows"
       - "test:tests/test_docs_sqlalchemy.py::test_sqlalchemy_page_example_output"
+
+  - id: SA-8
+    text: >
+      When the developer wires the Litestar and the SQLAlchemy adapters together, they can read
+      roles and the scope chain from their own database and get 401, 403 or 404 as documented.
+    sources:
+      - {kind: secondary, date: 2026-12-12, locator: "tests/test_integration.py"}
+    proofs:
+      - "test:tests/test_integration.py::test_roles_come_from_the_database"
+      - "test:tests/test_integration.py::test_a_pinned_token_only_narrows"

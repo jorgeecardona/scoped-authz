@@ -17,6 +17,7 @@ import asyncio
 from enum import StrEnum
 
 from litestar import Litestar, Request, delete, get, post
+from litestar.params import FromPath
 from litestar.testing import AsyncTestClient
 
 from scoped_authz import Membership, Policy, Principal, Scope
@@ -53,12 +54,12 @@ authz = Authz(policy, load_principal, resolve_scope)
 
 
 @get("/projects/{project_id:str}", **require(Cap.READ))
-async def read_project(project_id: str, request: Request) -> str:
+async def read_project(project_id: FromPath[str], request: Request) -> str:
     return f"{get_auth(request).principal.subject} reads {project_id}"
 
 
 @delete("/projects/{project_id:str}", status_code=204, **require(Cap.DELETE))
-async def delete_project(project_id: str) -> None: ...
+async def delete_project(project_id: FromPath[str]) -> None: ...
 
 
 @post("/login", **exempt("login itself"))
