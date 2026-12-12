@@ -121,3 +121,15 @@ needs:
         who: Claude, from Jorge's note to self 2026-12-12
         date: '2026-12-12'
 
+  - id: SA-13
+    text: >
+      When the developer moves a product to the guard one route at a time, they can mark routes
+      as not gated yet, pin how many there are, and have the boot check fail when the count grows.
+    sources:
+      - kind: secondary
+        date: 2026-12-12
+        locator: "GitLab issue #2, migration plan (paas, crm)"
+    proofs:
+      - "test:tests/test_litestar_pending.py::test_max_pending_pins_the_count"
+      - "test:tests/test_litestar_pending.py::test_a_new_pending_route_breaks_the_pinned_count"
+      - "test:tests/test_litestar_pending.py::test_route_declarations_list_every_route_without_reading_opt"

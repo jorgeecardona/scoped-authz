@@ -134,13 +134,35 @@ async def create_project(data: JSONBody[NewProject]) -> Project: ...
 
 The full example is in `tests/test_litestar_scope.py`.
 
+## Routes you have not gated yet
+
+Use `pending("reason")` while you move a product to the guard one route at a time. A pending
+route is open: the guard does not check it. The boot check refuses it unless you allow the count.
+
+```python
+@post("/v1/old-route", **pending("not migrated: issue 41"))
+async def old_route() -> None: ...
+
+
+authz.assert_routes(app, max_pending=4)
+```
+
+- `max_pending` defaults to 0. Set it to today's count. When it is 3, set it to 3. It can only go
+  down.
+- The error lists every pending route.
+- `route_declarations(app)` returns one row per route: `method`, `path`, `kind` (`require`,
+  `exempt`, `pending` or `none`) and `detail` (the capability or the reason). Use it in a test
+  to count or list routes. Do not read `handler.opt`.
+- `route_declarations` also lists the routes Litestar adds for its OpenAPI docs, as `none`.
+
 ## Rules
 
 - Declare with `**require(Cap.X)` on the decorator. On a `Controller`, write
   `opt = require(Cap.X)`. One capability per route.
 - Mark a route that has its own authority with `**exempt("reason")`. The reason is required.
+- Mark a route that is not gated yet with `**pending("reason")`. See the section above.
 - Call `authz.assert_routes(app)` right after `Litestar(...)`. A mutating route (POST, PUT,
-  PATCH, DELETE) with neither `require` nor `exempt` stops the boot. So does a capability that no
+  PATCH, DELETE) with none of `require`, `exempt` or `pending` stops the boot. So does a capability that no
   role holds, and a missing guard.
 - A route with another authority, such as an operator gate, passes a predicate to
   `assert_routes`. paas does it this way: a handler is gated when its signature names the

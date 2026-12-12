@@ -37,17 +37,22 @@ __all__ = [
     "AuthContext",
     "Authz",
     "Exempt",
+    "Pending",
     "Requirement",
     "RouteCase",
+    "RouteDeclaration",
     "exempt",
     "get_auth",
     "http_handlers",
+    "pending",
     "require",
     "role_route_cases",
+    "route_declarations",
 ]
 
 REQUIRE_KEY = "scoped_authz_require"
 EXEMPT_KEY = "scoped_authz_exempt"
+PENDING_KEY = "scoped_authz_pending"
 STATE_KEY = "scoped_authz"
 MUTATING = frozenset({"POST", "PUT", "PATCH", "DELETE"})
 _SKIP_METHODS = frozenset({"OPTIONS", "HEAD"})
@@ -70,6 +75,13 @@ class Requirement:
 @dataclass(frozen=True, slots=True)
 class Exempt:
     """A route with its own authority (a login, a webhook signature), and why."""
+
+    reason: str
+
+
+@dataclass(frozen=True, slots=True)
+class Pending:
+    """A route that is not gated yet, and why."""
 
     reason: str
 
@@ -100,6 +112,20 @@ def exempt(reason: str) -> dict[str, Any]:
     if not reason.strip():
         raise ValueError("exempt() needs a reason")
     return {EXEMPT_KEY: Exempt(reason)}
+
+
+def pending(reason: str) -> dict[str, Any]:
+    """Return decorator keywords that mark a route as not gated yet.
+
+    The guard does not check it. ``assert_routes`` refuses it unless you allow it with
+    ``max_pending``, so the count of open routes can only go down.
+
+    Raises:
+        ValueError: If ``reason`` is empty. A reviewer must see why the route is still open.
+    """
+    if not reason.strip():
+        raise ValueError("pending() needs a reason")
+    return {PENDING_KEY: Pending(reason)}
 
 
 @dataclass(frozen=True, slots=True)
@@ -205,14 +231,19 @@ class Authz[R: StrEnum, C: StrEnum]:
         app: Litestar,
         *,
         has_other_authority: Callable[[BaseRouteHandler], bool] = _no_other_authority,
+        max_pending: int = 0,
     ) -> list[str]:
         """Return every way ``app`` breaks the rules, as readable lines. Empty means sound.
 
         A mutating route needs exactly one of: ``require``, ``exempt``, or an authority that
         ``has_other_authority`` recognizes (for example an operator gate). A declared capability
         must be held by at least one role. The guard must be installed on the app.
+
+        A route marked ``pending`` is open. More than ``max_pending`` of them is a problem, and
+        the lines list every one. Pin ``max_pending`` to today's count: it can only go down.
         """
         problems: list[str] = []
+        open_routes: list[str] = []
         known = self.policy.capabilities
         for method, path, handler in http_handlers(app):
             opts = _opts(handler)
@@ -222,6 +253,7 @@ class Authz[R: StrEnum, C: StrEnum]:
                 for name, here in (
                     ("require", requirement is not None),
                     ("exempt", opts.get(EXEMPT_KEY) is not None),
+                    ("pending", opts.get(PENDING_KEY) is not None),
                     ("other authority", has_other_authority(handler)),
                 )
                 if here
@@ -230,6 +262,8 @@ class Authz[R: StrEnum, C: StrEnum]:
                 problems.append(
                     f"{method} {path}: capability {requirement.capability!r} is held by no role"
                 )
+            if opts.get(PENDING_KEY) is not None:
+                open_routes.append(f"{method} {path}")
             if method in MUTATING and not homes:
                 problems.append(
                     f"{method} {path}: mutating route with no authority: declare "
@@ -237,6 +271,11 @@ class Authz[R: StrEnum, C: StrEnum]:
                 )
             elif len(homes) > 1:
                 problems.append(f"{method} {path}: declares more than one of {', '.join(homes)}")
+        if len(open_routes) > max_pending:
+            problems.append(
+                f"{len(open_routes)} pending routes, at most {max_pending} allowed: "
+                + ", ".join(open_routes)
+            )
         guards: list[Any] = list(app.guards)  # pyright: ignore[reportUnknownArgumentType,reportUnknownMemberType]
         if self.guard not in guards:
             problems.append("authz.guard is not an app-level guard: no capability is enforced")
@@ -247,13 +286,16 @@ class Authz[R: StrEnum, C: StrEnum]:
         app: Litestar,
         *,
         has_other_authority: Callable[[BaseRouteHandler], bool] = _no_other_authority,
+        max_pending: int = 0,
     ) -> None:
         """Raise ``RuntimeError`` listing every problem ``route_problems`` finds.
 
         Call it right after ``Litestar(...)``. ``app.routes`` is empty in ``on_app_init``, and
         ``on_startup`` does not run for an app built without a lifespan.
         """
-        problems = self.route_problems(app, has_other_authority=has_other_authority)
+        problems = self.route_problems(
+            app, has_other_authority=has_other_authority, max_pending=max_pending
+        )
         if problems:
             raise RuntimeError("route authorization is fail-open:\n  " + "\n  ".join(problems))
 
@@ -266,6 +308,44 @@ class RouteCase:
     path: str
     capability: str
     allowed_roles: frozenset[str]
+
+
+@dataclass(frozen=True, slots=True)
+class RouteDeclaration:
+    """What one route declares: ``kind`` is ``require``, ``exempt``, ``pending`` or ``none``.
+
+    ``detail`` is the capability for ``require``, the reason for ``exempt`` and ``pending``, and
+    ``None`` for ``none``.
+    """
+
+    method: str
+    path: str
+    kind: Literal["require", "exempt", "pending", "none"]
+    detail: str | None
+
+
+def route_declarations(app: Litestar) -> list[RouteDeclaration]:
+    """Return what every HTTP route declares, sorted by path and method.
+
+    Use it in a product test, for example to count the ``pending`` routes, so the test never reads
+    ``handler.opt``. A route that has none of the three declarations is ``none``. The routes that
+    Litestar adds for its OpenAPI docs are listed too, as ``none``.
+    """
+    rows: list[RouteDeclaration] = []
+    for method, path, handler in http_handlers(app):
+        opts = _opts(handler)
+        requirement = opts.get(REQUIRE_KEY)
+        exempted = opts.get(EXEMPT_KEY)
+        pended = opts.get(PENDING_KEY)
+        if isinstance(requirement, Requirement):
+            rows.append(RouteDeclaration(method, path, "require", str(requirement.capability)))
+        elif isinstance(exempted, Exempt):
+            rows.append(RouteDeclaration(method, path, "exempt", exempted.reason))
+        elif isinstance(pended, Pending):
+            rows.append(RouteDeclaration(method, path, "pending", pended.reason))
+        else:
+            rows.append(RouteDeclaration(method, path, "none", None))
+    return sorted(rows, key=lambda row: (row.path, row.method))
 
 
 def role_route_cases(app: Litestar, policy: Policy[Any, Any]) -> list[RouteCase]:
