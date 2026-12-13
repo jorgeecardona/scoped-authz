@@ -9,11 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- A token pinned by grants now gets 403 on a `signed_in()` route (it passed before). Write `signed_in(allow_pinned=True)` to let a pinned token in. A token pinned to nothing is always refused there.
+- A declaration key set by hand (`opt={"scoped_authz_require": Cap.X}`) no longer passes the boot check. It is reported as a problem, listed as `invalid` by `route_declarations`, and the guard answers 500 for the route.
 - Docs: when two tenants can use the same project id, put the tenant in the scope id. A role on one tenant's project otherwise also matches the other tenant's project of that id.
 - `scoped-authz[litestar]` now accepts Litestar 2.19 and newer (was 2.23). The adapter tests pass on 2.19.0 and 2.21.1.
 
 ### Added
 
+- `get_principal(connection)` returns the `Principal` the guard loaded, on a `require` route and on a `signed_in` route.
 - `scoped_authz.fields`: `FieldPolicy` and `FieldRule` say whether a role sees a field in full, reduced or not at all. A reduced form is a capability of its own. You cut the value.
 - `scoped_authz.dynamic.policy_from_data(Capability, rows)`: build a `Policy` whose role names and role-to-capability sets come from data your customers edit. Capabilities stay in code, and an unknown capability name is refused. `Authz` accepts a function that returns the policy for each request.
 - WebSocket routes are now checked at boot: a `@websocket` route needs a declaration, and the guard refuses the handshake for a caller without the capability.

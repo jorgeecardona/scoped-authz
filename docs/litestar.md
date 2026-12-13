@@ -104,7 +104,9 @@ GET /projects/{project_id:str} ['owner', 'viewer']
 | `principal` returns `None` | 401 |
 | The caller has no membership covering the scope, or the token is pinned elsewhere | 404 (or 403, see `out_of_scope_status`) |
 | A member whose roles or token lack the capability | 403, body `requires 'the_capability'` |
-| A route with no `require(...)` | the guard does nothing |
+| A `signed_in()` route and a token pinned by grants | 403, body `a pinned token cannot use this route`. See below. |
+| A declaration written by hand, not with its function | 500 and a log line that names the route. See below. |
+| A route with none of the declarations | the guard does nothing |
 
 The 403 names the capability, so a console or CLI can say what to ask for. The 404 names nothing,
 so it does not tell the caller that the scope exists. In a handler, `authz.raise_for(decision,
@@ -122,7 +124,7 @@ Use this list when you replace an existing check with the guard. Each row is run
 |---|---|
 | A token granted on a project, used on its org | 404. A grant on a child scope does not open its parent. |
 | A token granted on an environment, used on its project | 404. Same rule. |
-| `grants=frozenset()` (an empty set) | 404 on every route. It locks the token out. |
+| `grants=frozenset()` (an empty set) | 404 on every `require` route and 403 on every `signed_in` route. It locks the token out. |
 | A full token with no grant rows | Pass `grants=None`, not an empty set. `None` means not pinned. |
 | A token granted on an org, with a role held on that org | The role is the floor: the token only narrows it. |
 | A `Controller` with `opt = require(...)` | Every route of the controller, GET included, needs the capability. `tests/test_litestar.py` |
@@ -192,6 +194,23 @@ async def change_password() -> None: ...
 - It is not in `role_route_cases`, which lists capabilities. `route_declarations` lists it as
   `signed_in`.
 - `get_auth` does not work on this route, because there is no scope or capability to return.
+  `get_principal(request)` works on this route and on a `require` route. It returns the
+  `Principal` the guard already loaded, so the handler does not load it again.
+- A token pinned by grants gets 403. A token limited to one project or capability should not
+  reach account routes. Write `signed_in(allow_pinned=True)` to let a pinned token in. A token
+  pinned to nothing (an empty `grants`) gets 403 on every `signed_in` route, with or without it.
+
+## Write the declaration with its function
+
+Write `**require(...)`, `**signed_in()`, `**exempt(...)` or `**pending(...)`. Do not set the
+option key by hand, as in `opt={"scoped_authz_require": Cap.X}`. A value of the wrong type does
+not count as a declaration.
+
+- `route_problems` and `assert_routes` report the route, for every method, with or without
+  `check_reads`.
+- `route_declarations` lists it as `invalid`, and `detail` names the keys.
+- The guard answers 500 for it, and the log line names the method, the path and the keys. The
+  response body says only `Internal Server Error`.
 
 ## Try a stricter policy first (shadow mode)
 

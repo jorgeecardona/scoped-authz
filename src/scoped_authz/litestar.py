@@ -48,6 +48,7 @@ __all__ = [
     "SignedIn",
     "exempt",
     "get_auth",
+    "get_principal",
     "http_handlers",
     "pending",
     "require",
@@ -62,6 +63,7 @@ EXEMPT_KEY = "scoped_authz_exempt"
 PENDING_KEY = "scoped_authz_pending"
 SIGNED_IN_KEY = "scoped_authz_signed_in"
 STATE_KEY = "scoped_authz"
+PRINCIPAL_KEY = "scoped_authz_principal"
 MUTATING = frozenset({"POST", "PUT", "PATCH", "DELETE"})
 _READS = frozenset({"GET"})
 WEBSOCKET = "WS"
@@ -98,7 +100,13 @@ class Pending:
 
 @dataclass(frozen=True, slots=True)
 class SignedIn:
-    """A route that needs a signed-in principal and nothing else: no scope, no capability."""
+    """A route that needs a signed-in principal and nothing else: no scope, no capability.
+
+    ``allow_pinned`` lets a token that grants pin to some capabilities use the route. It is off
+    by default, because a pinned token is meant to do less than its owner.
+    """
+
+    allow_pinned: bool = False
 
 
 def require(capability: StrEnum, *, scope: ScopeResolver | None = None) -> dict[str, Any]:
@@ -129,14 +137,21 @@ def exempt(reason: str) -> dict[str, Any]:
     return {EXEMPT_KEY: Exempt(reason)}
 
 
-def signed_in() -> dict[str, Any]:
+def signed_in(*, allow_pinned: bool = False) -> dict[str, Any]:
     """Return decorator keywords for a route that needs a signed-in user and nothing else.
 
     Use it for a caller's own account routes, and for a product with no roles where ownership is
     enforced in the queries. The guard calls ``Authz.principal`` and answers 401 when it returns
     ``None``. It reads no scope and runs no policy. ``assert_routes`` accepts it as an authority.
+
+    A principal pinned by grants (``grants`` is not ``None``) gets 403 on this route: a token
+    that was limited to some projects or capabilities must not reach account routes. A principal
+    pinned to nothing (an empty ``grants``) always gets 403.
+
+    Args:
+        allow_pinned: Let a principal with a non-empty ``grants`` set use the route.
     """
-    return {SIGNED_IN_KEY: SignedIn()}
+    return {SIGNED_IN_KEY: SignedIn(allow_pinned)}
 
 
 def pending(reason: str) -> dict[str, Any]:
@@ -176,6 +191,28 @@ def get_auth(connection: ASGIConnection[Any, Any, Any, Any]) -> AuthContext:
             "authz.guard"
         )
     return context
+
+
+def get_principal(connection: ASGIConnection[Any, Any, Any, Any]) -> Principal:
+    """Return the ``Principal`` the guard loaded for this request.
+
+    Works on a ``require`` route and on a ``signed_in`` route, so a handler does not load the
+    principal a second time.
+
+    Raises:
+        ImproperlyConfiguredException: If the guard did not check this route.
+    """
+    state: dict[str, Any] = connection.scope.get("state") or {}  # pyright: ignore[reportUnknownMemberType]
+    context = state.get(STATE_KEY)
+    if isinstance(context, AuthContext):
+        return context.principal
+    principal = state.get(PRINCIPAL_KEY)
+    if not isinstance(principal, Principal):
+        raise ImproperlyConfiguredException(
+            "no Principal on this request: declare require(...) or signed_in() on the route and "
+            "install authz.guard"
+        )
+    return principal
 
 
 def http_handlers(app: Litestar) -> Iterator[tuple[str, str, BaseRouteHandler]]:
@@ -218,6 +255,38 @@ def _from_litestar(handler: BaseRouteHandler) -> bool:
     return str(getattr(fn, "__module__", "")).startswith("litestar.")
 
 
+_DECLARATIONS: dict[str, tuple[str, type]] = {
+    REQUIRE_KEY: ("require", Requirement),
+    SIGNED_IN_KEY: ("signed_in", SignedIn),
+    EXEMPT_KEY: ("exempt", Exempt),
+    PENDING_KEY: ("pending", Pending),
+}
+
+
+@dataclass(frozen=True, slots=True)
+class _Declared:
+    """What a route's options hold: the valid declarations, and the keys with a wrong type."""
+
+    kinds: tuple[str, ...]
+    invalid: tuple[str, ...]
+
+
+def _declared(opts: dict[str, Any]) -> _Declared:
+    """Classify the declaration keys with one rule, shared by the guard and the audit.
+
+    A key counts only when its value is the object its function returns. A raw value, such as
+    ``opt={"scoped_authz_require": Cap.X}``, is ``invalid``: it must never pass as a declaration.
+    """
+    kinds: list[str] = []
+    invalid: list[str] = []
+    for key, (name, cls) in _DECLARATIONS.items():
+        value = opts.get(key)
+        if value is None:
+            continue
+        (kinds if isinstance(value, cls) else invalid).append(name)
+    return _Declared(tuple(kinds), tuple(invalid))
+
+
 def _no_other_authority(_handler: BaseRouteHandler) -> bool:
     return False
 
@@ -254,14 +323,26 @@ class Authz[R: str, C: StrEnum]:
     async def guard(
         self, connection: ASGIConnection[Any, Any, Any, Any], handler: BaseRouteHandler
     ) -> None:
-        """Enforce the capability a route declared. Returns at once for any other route."""
+        """Enforce the capability a route declared. Returns at once for any other route.
+
+        Raises:
+            ImproperlyConfiguredException: If a declaration key holds something other than what
+                ``require``, ``signed_in``, ``exempt`` or ``pending`` returns. The route fails
+                closed (500) and the message names it.
+        """
         opts = _opts(handler)
+        declared = _declared(opts)
+        if declared.invalid:
+            raise ImproperlyConfiguredException(
+                f"{getattr(connection, 'method', WEBSOCKET)} {connection.url.path}: "
+                f"{', '.join(declared.invalid)} was not declared with its function: write "
+                "`**require(...)`, `**signed_in()`, `**exempt(...)` or `**pending(...)`"
+            )
         requirement = opts.get(REQUIRE_KEY)
         if not isinstance(requirement, Requirement):
-            if isinstance(opts.get(SIGNED_IN_KEY), SignedIn) and not await self.principal(
-                connection
-            ):
-                raise NotAuthorizedException
+            signed = opts.get(SIGNED_IN_KEY)
+            if isinstance(signed, SignedIn):
+                await self._check_signed_in(connection, signed)
             return
         principal = await self.principal(connection)
         if principal is None:
@@ -276,6 +357,20 @@ class Authz[R: str, C: StrEnum]:
         self.raise_for(decision, detail=detail)
         state: dict[str, Any] = connection.scope.setdefault("state", {})  # pyright: ignore[reportUnknownMemberType]
         state[STATE_KEY] = AuthContext(principal, scope, capability)
+
+    async def _check_signed_in(
+        self, connection: ASGIConnection[Any, Any, Any, Any], signed: SignedIn
+    ) -> None:
+        principal = await self.principal(connection)
+        if principal is None:
+            raise NotAuthorizedException
+        pinned_out = principal.grants is not None and (
+            not signed.allow_pinned or not principal.grants
+        )
+        if pinned_out:
+            raise PermissionDeniedException(detail="a pinned token cannot use this route")
+        state: dict[str, Any] = connection.scope.setdefault("state", {})  # pyright: ignore[reportUnknownMemberType]
+        state[PRINCIPAL_KEY] = principal
 
     def shadow(
         self,
@@ -357,16 +452,10 @@ class Authz[R: str, C: StrEnum]:
         for method, path, handler in _all_handlers(app):
             opts = _opts(handler)
             requirement = opts.get(REQUIRE_KEY)
+            declared = _declared(opts)
             homes = [
-                name
-                for name, here in (
-                    ("require", requirement is not None),
-                    ("exempt", opts.get(EXEMPT_KEY) is not None),
-                    ("signed_in", opts.get(SIGNED_IN_KEY) is not None),
-                    ("pending", opts.get(PENDING_KEY) is not None),
-                    ("other authority", has_other_authority(handler)),
-                )
-                if here
+                *declared.kinds,
+                *(["other authority"] if has_other_authority(handler) else []),
             ]
             if (
                 isinstance(requirement, Requirement)
@@ -376,9 +465,15 @@ class Authz[R: str, C: StrEnum]:
                 problems.append(
                     f"{method} {path}: capability {requirement.capability!r} is held by no role"
                 )
-            if opts.get(PENDING_KEY) is not None:
+            if "pending" in declared.kinds:
                 open_routes.append(f"{method} {path}")
-            if method in needs_authority and not homes and not _from_litestar(handler):
+            if declared.invalid:
+                problems.append(
+                    f"{method} {path}: {', '.join(declared.invalid)} was not declared with its "
+                    "function: write `**require(...)`, `**signed_in()`, `**exempt(...)` or "
+                    "`**pending(...)`. The guard answers 500 on this route"
+                )
+            elif method in needs_authority and not homes and not _from_litestar(handler):
                 kind = {"WS": "websocket route"}.get(method) or (
                     "mutating route" if method in MUTATING else "read route"
                 )
@@ -435,14 +530,15 @@ class RouteCase:
 class RouteDeclaration:
     """What one route declares.
 
-    ``kind`` is ``require``, ``signed_in``, ``exempt``, ``pending`` or ``none``. ``detail`` is the
-    capability for ``require``, the reason for ``exempt`` and ``pending``, and ``None`` for
-    ``signed_in`` and ``none``.
+    ``kind`` is ``require``, ``signed_in``, ``exempt``, ``pending``, ``none`` or ``invalid``.
+    ``detail`` is the capability for ``require``, the reason for ``exempt`` and ``pending``, the
+    names of the wrong-typed declarations for ``invalid``, and ``None`` for ``signed_in`` and
+    ``none``. An ``invalid`` route answers 500: a declaration key holds a raw value.
     """
 
     method: str
     path: str
-    kind: Literal["require", "signed_in", "exempt", "pending", "none"]
+    kind: Literal["require", "signed_in", "exempt", "pending", "none", "invalid"]
     detail: str | None
 
 
@@ -460,7 +556,10 @@ def route_declarations(app: Litestar) -> list[RouteDeclaration]:
         requirement = opts.get(REQUIRE_KEY)
         exempted = opts.get(EXEMPT_KEY)
         pended = opts.get(PENDING_KEY)
-        if isinstance(requirement, Requirement):
+        invalid = _declared(opts).invalid
+        if invalid:
+            rows.append(RouteDeclaration(method, path, "invalid", ", ".join(invalid)))
+        elif isinstance(requirement, Requirement):
             rows.append(RouteDeclaration(method, path, "require", str(requirement.capability)))
         elif isinstance(opts.get(SIGNED_IN_KEY), SignedIn):
             rows.append(RouteDeclaration(method, path, "signed_in", None))

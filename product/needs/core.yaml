@@ -218,3 +218,28 @@ needs:
     proofs:
       - "test:tests/test_litestar_websocket.py::test_the_boot_check_refuses_a_websocket_with_no_declaration"
       - "test:tests/test_litestar_websocket.py::test_a_websocket_with_a_declaration_is_enforced"
+
+  - id: SA-20
+    text: >
+      When a developer sets a declaration key by hand instead of with its function, the boot
+      check reports the route and the guard refuses it. It never counts as an authority.
+    sources:
+      - kind: assumption
+        who: Claude, from an outside review of 0.1.13 (finding 7.1)
+        date: 2026-12-13
+    proofs:
+      - "test:tests/test_litestar_hardening.py::test_a_hand_written_declaration_is_a_boot_problem"
+      - "test:tests/test_litestar_hardening.py::test_a_hand_written_declaration_fails_closed"
+
+  - id: SA-21
+    text: >
+      When a token is limited by grants, it cannot use a route that only needs a signed-in user,
+      unless the developer allows it on that route.
+    sources:
+      - kind: assumption
+        who: Claude, from an outside review of 0.1.13 (finding 7.2)
+        date: 2026-12-13
+    proofs:
+      - "test:tests/test_litestar_hardening.py::test_a_pinned_token_cannot_use_a_signed_in_route"
+      - "test:tests/test_litestar_hardening.py::test_a_token_pinned_to_nothing_cannot_use_a_signed_in_route"
+      - "test:tests/test_litestar_hardening.py::test_allow_pinned_lets_a_pinned_token_in"
