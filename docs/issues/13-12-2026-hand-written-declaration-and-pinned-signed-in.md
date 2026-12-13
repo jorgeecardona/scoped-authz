@@ -1,10 +1,10 @@
 ---
 title: A hand-written declaration passes the boot check, and a pinned token passes signed_in()
-status: in-progress
+status: done
 area: core
 owner: null
 filed: 13-12-2026
-fixed_in: null
+fixed_in: 4b46362
 scope: S
 verify: test
 ---
