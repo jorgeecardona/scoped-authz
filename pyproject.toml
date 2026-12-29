@@ -76,6 +76,7 @@ dev = [
     "aiosqlite>=0.20",
     "musil>=0.36.19",
     "psycopg[binary]>=3.1",
+    "grice>=0.1.9",
 ]
 
 [tool.pytest.ini_options]
